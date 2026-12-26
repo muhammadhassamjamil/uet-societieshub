@@ -17,8 +17,11 @@ class SupabaseHiringRepository implements HiringRepository {
     try {
       AppLogger.info('Fetching hirings list sorted by deadline');
       final user = _client.auth.currentUser;
+      final selectCols = user != null
+          ? '*, societies(name, logo_url), saved_hirings(user_id), applications(user_id)'
+          : '*, societies(name, logo_url)';
 
-      var query = _client.from('hirings').select('*, societies(name, logo_url), saved_hirings(user_id), applications(user_id)');
+      var query = _client.from('hirings').select(selectCols);
 
       if (societyId != null && societyId.isNotEmpty && societyId != 'All') {
         query = query.eq('society_id', societyId);
@@ -49,9 +52,12 @@ class SupabaseHiringRepository implements HiringRepository {
   Future<HiringModel?> getHiringById(String hiringId) async {
     try {
       final user = _client.auth.currentUser;
+      final selectCols = user != null
+          ? '*, societies(name, logo_url), saved_hirings(user_id), applications(user_id)'
+          : '*, societies(name, logo_url)';
       final response = await _client
           .from('hirings')
-          .select('*, societies(name, logo_url), saved_hirings(user_id), applications(user_id)')
+          .select(selectCols)
           .eq('id', hiringId)
           .maybeSingle();
 
