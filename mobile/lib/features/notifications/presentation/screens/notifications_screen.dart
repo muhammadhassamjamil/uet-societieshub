@@ -212,14 +212,14 @@ class NotificationsScreen extends ConsumerWidget {
             itemBuilder: (context, index) {
               final notif = notifications[index];
               return ListTile(
-                contentPadding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
-                tileColor: notif.isRead ? null : AppColors.primaryLight.withOpacity(0.2),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                contentPadding: const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
+                tileColor: notif.isRead ? AppColors.lightCard : AppColors.primaryContainer.withValues(alpha: 0.65),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                 leading: CircleAvatar(
-                  backgroundColor: notif.isRead ? Colors.grey.shade200 : AppColors.primaryLight,
+                  backgroundColor: notif.isRead ? AppColors.lightSurfaceMuted : AppColors.primaryContainer,
                   child: Icon(
                     Icons.notifications_active_outlined,
-                    color: notif.isRead ? Colors.grey : AppColors.primary,
+                    color: notif.isRead ? AppColors.lightTextMuted : AppColors.primary,
                     size: 20,
                   ),
                 ),

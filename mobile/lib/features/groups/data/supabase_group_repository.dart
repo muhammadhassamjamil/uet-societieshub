@@ -6,7 +6,9 @@
 import 'dart:typed_data';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/errors/failures.dart';
+import '../../../../core/local/local_data_store.dart';
 import '../../../../core/utils/app_logger.dart';
+import '../../../../core/utils/network_resilience.dart';
 import '../domain/models/group_model.dart';
 import '../domain/models/group_message_model.dart';
 import '../domain/repositories/group_repository.dart';
@@ -39,6 +41,9 @@ class SupabaseGroupRepository implements GroupRepository {
       }).toList();
     } catch (e, stack) {
       AppLogger.e('Error fetching user groups', e, stack);
+      if (isNetworkOrHandshakeError(e)) {
+        return LocalDataStore().getUserGroups();
+      }
       throw ServerFailure('Failed to load groups: $e');
     }
   }
@@ -112,6 +117,9 @@ class SupabaseGroupRepository implements GroupRepository {
           .toList();
     } catch (e, stack) {
       AppLogger.e('Error fetching group members', e, stack);
+      if (isNetworkOrHandshakeError(e)) {
+        return LocalDataStore().getGroupMembers(groupId);
+      }
       throw ServerFailure('Failed to load group members: $e');
     }
   }

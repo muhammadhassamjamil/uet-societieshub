@@ -68,7 +68,10 @@ class SupabaseSocietyRepository implements SocietyRepository {
           .map((row) => SocietyModel.fromJson(row as Map<String, dynamic>))
           .toList();
     } catch (e) {
-      AppLogger.error('Failed to get pending society requests', e);
+      AppLogger.error('Error fetching pending society requests', e);
+      if (isNetworkOrHandshakeError(e)) {
+        return LocalDataStore().getPendingRequests();
+      }
       throw ServerFailure('Could not load pending requests: ${e.toString()}');
     }
   }
@@ -137,6 +140,9 @@ class SupabaseSocietyRepository implements SocietyRepository {
           .toList();
     } catch (e) {
       AppLogger.error('Failed to load office bearers', e);
+      if (isNetworkOrHandshakeError(e)) {
+        return LocalDataStore().getOfficeBearers(societyId);
+      }
       throw ServerFailure('Could not load society office bearers.');
     }
   }

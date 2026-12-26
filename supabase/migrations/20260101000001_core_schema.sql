@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS public.profiles (
     is_system_admin BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
-    CONSTRAINT chk_email_domain CHECK (email LIKE '%@uet.edu.pk')
+    CONSTRAINT chk_email_domain CHECK (LOWER(email) LIKE '%@uet.edu.pk' OR LOWER(email) LIKE '%@student.uet.edu.pk')
 );
 
 -- ----------------------------------------------------------------------------

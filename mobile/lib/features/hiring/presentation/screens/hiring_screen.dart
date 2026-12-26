@@ -125,8 +125,9 @@ class HiringScreen extends ConsumerWidget {
                 margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
-                  color: AppColors.primaryContainer.withOpacity(0.6),
-                  borderRadius: BorderRadius.circular(8),
+                  color: AppColors.primaryContainer,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
                 ),
                 child: Row(
                   children: [
@@ -228,9 +229,9 @@ class HiringScreen extends ConsumerWidget {
                                   Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                                     decoration: BoxDecoration(
-                                      color: daysColor.withOpacity(0.14),
+                                      color: daysColor.withValues(alpha: 0.12),
                                       borderRadius: BorderRadius.circular(12),
-                                      border: Border.all(color: daysColor.withOpacity(0.4)),
+                                      border: Border.all(color: daysColor.withValues(alpha: 0.35)),
                                     ),
                                     child: Text(
                                       hiring.daysLeftText,
@@ -329,7 +330,8 @@ class HiringScreen extends ConsumerWidget {
                                     visualDensity: VisualDensity.compact,
                                     padding: EdgeInsets.zero,
                                     label: Text(pos, style: const TextStyle(fontSize: 11)),
-                                    backgroundColor: isDark ? AppColors.darkSurface : AppColors.primaryContainer.withOpacity(0.5),
+                                    backgroundColor: isDark ? AppColors.darkSurface : AppColors.primaryContainer,
+                                    side: BorderSide(color: AppColors.primary.withValues(alpha: 0.15)),
                                   );
                                 }).toList(),
                               ),
@@ -346,7 +348,7 @@ class HiringScreen extends ConsumerWidget {
                                       icon: hiring.hasApplied
                                           ? Icons.done_all_rounded
                                           : Icons.assignment_turned_in_rounded,
-                                      color: hiring.hasApplied ? Colors.grey.shade400 : (hiring.isOpen ? AppColors.primary : Colors.grey),
+                                      color: hiring.hasApplied ? const Color(0xFF94A3B8) : (hiring.isOpen ? AppColors.primary : const Color(0xFF94A3B8)),
                                       onPressed: hiring.isOpen && !hiring.hasApplied
                                           ? () {
                                               if (currentUser == null || currentUser.isGuest) {

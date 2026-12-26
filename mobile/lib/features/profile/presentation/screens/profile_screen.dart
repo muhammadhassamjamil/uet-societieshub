@@ -236,7 +236,7 @@ class ProfileScreen extends ConsumerWidget {
                 Card(
                   child: ListTile(
                     leading: CircleAvatar(
-                      backgroundColor: AppColors.primaryLight,
+                      backgroundColor: AppColors.primaryContainer,
                       child: const Icon(Icons.groups_rounded, color: AppColors.primary),
                     ),
                     title: const Text('Committee Working Groups', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),

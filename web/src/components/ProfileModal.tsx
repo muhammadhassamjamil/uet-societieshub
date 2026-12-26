@@ -1,11 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import {
-  User,
-  X,
-  Mail,
-  Hash,
-  Building,
-  GraduationCap,
   Briefcase,
   Shield,
   Save,
@@ -41,13 +35,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
       setBio(currentUser.bio || '');
       setPhone(currentUser.phone_number || '');
 
-      // Fetch student applications
-      supabase
+      void supabase
         .from('applications')
-        .select(`
-          *,
-          hiring:hirings(*, society:societies(*))
-        `)
+        .select(`*, hiring:hirings(*, society:societies(*))`)
         .eq('user_id', currentUser.id)
         .then(({ data }) => {
           setApplications(data || []);
@@ -78,7 +68,6 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
       showToast('Profile updated successfully!', 'success');
       setTimeout(() => setSaveSuccess(false), 2000);
     } catch (err: any) {
-      // DEF-17 Fix: Use showToast instead of raw browser alert()
       showToast(err.message || 'Failed to update profile', 'error');
     } finally {
       setSaving(false);
@@ -94,49 +83,46 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
       maxWidth="max-w-lg"
     >
       <div className="p-6 space-y-6 text-xs max-h-[80vh] overflow-y-auto">
-        {/* User Card */}
-        <div className="flex items-center gap-4 p-4 rounded-2xl bg-slate-950 border border-slate-800">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-500/20 to-teal-500/20 border border-emerald-500/30 flex items-center justify-center font-bold text-emerald-400 text-xl shadow-lg shrink-0">
+        <div className="flex items-center gap-4 p-4 rounded-2xl bg-emerald-50/60 border border-emerald-200/70">
+          <div className="w-14 h-14 rounded-2xl bg-teal-700 text-white flex items-center justify-center font-extrabold text-xl shadow-sm shrink-0">
             {currentUser.full_name?.charAt(0) || 'U'}
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h3 className="text-base font-bold text-white">{currentUser.full_name}</h3>
+              <h3 className="text-base font-extrabold text-slate-900">{currentUser.full_name}</h3>
               {currentUser.is_system_admin && (
-                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-400 bg-emerald-950/60 border border-emerald-500/30 px-2 py-0.5 rounded-full">
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-teal-800 bg-white border border-emerald-200 px-2 py-0.5 rounded-full">
                   <Shield className="w-3 h-3" /> Admin
                 </span>
               )}
             </div>
-            <p className="text-xs font-mono text-emerald-400">{currentUser.roll_number}</p>
-            <p className="text-[11px] text-slate-400">{currentUser.department}</p>
+            <p className="text-xs font-mono font-bold text-teal-700">{currentUser.roll_number}</p>
+            <p className="text-[11px] text-slate-500">{currentUser.department}</p>
           </div>
         </div>
 
-        {/* Academic Details Grid */}
-        <div className="grid grid-cols-2 gap-3 p-3.5 bg-slate-950/70 rounded-2xl border border-slate-800 text-[11px]">
+        <div className="grid grid-cols-2 gap-3 p-3.5 bg-slate-50 rounded-2xl border border-slate-200 text-[11px]">
           <div>
-            <span className="text-slate-500">Official Student Email</span>
-            <p className="font-mono text-emerald-400 mt-0.5 truncate">{currentUser.email}</p>
+            <span className="text-slate-400">Official Student Email</span>
+            <p className="font-mono font-semibold text-teal-700 mt-0.5 truncate">{currentUser.email}</p>
           </div>
           <div>
-            <span className="text-slate-500">Semester Standing</span>
-            <p className="font-semibold text-white mt-0.5">Semester {currentUser.semester}</p>
+            <span className="text-slate-400">Semester Standing</span>
+            <p className="font-bold text-slate-900 mt-0.5">Semester {currentUser.semester}</p>
           </div>
           <div>
-            <span className="text-slate-500">Campus Status</span>
-            <p className="font-semibold text-emerald-400 mt-0.5">Enrolled / Active</p>
+            <span className="text-slate-400">Campus Status</span>
+            <p className="font-bold text-emerald-700 mt-0.5">Enrolled / Active</p>
           </div>
           <div>
-            <span className="text-slate-500">Council Placements</span>
-            <p className="font-semibold text-white mt-0.5">{applications.length} Submissions</p>
+            <span className="text-slate-400">Council Placements</span>
+            <p className="font-bold text-slate-900 mt-0.5">{applications.length} Submissions</p>
           </div>
         </div>
 
-        {/* Profile Edit Form */}
         <form onSubmit={handleSave} className="space-y-4">
           <div>
-            <label htmlFor="student-phone" className="text-slate-300 font-medium block mb-1">
+            <label htmlFor="student-phone" className="text-slate-700 font-semibold block mb-1">
               Contact Phone Number (SMS / WhatsApp)
             </label>
             <input
@@ -145,13 +131,13 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               placeholder="+92 300 1234567"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500"
+              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-slate-900 focus:outline-none focus:border-teal-600"
             />
           </div>
 
           <div>
-            <label htmlFor="student-bio" className="text-slate-300 font-medium block mb-1">
-              Student Bio & Technical Interests
+            <label htmlFor="student-bio" className="text-slate-700 font-semibold block mb-1">
+              Student Bio &amp; Technical Interests
             </label>
             <textarea
               id="student-bio"
@@ -159,15 +145,15 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               placeholder="e.g. Competitive programming, embedded hardware, robotics, declamations..."
               value={bio}
               onChange={(e) => setBio(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500 resize-none"
+              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-slate-900 focus:outline-none focus:border-teal-600 resize-none"
             />
           </div>
 
-          <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
             <button
               type="submit"
               disabled={saving}
-              className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold rounded-xl shadow-md transition cursor-pointer"
+              className="flex items-center gap-1.5 px-4 py-2 bg-teal-700 hover:bg-teal-600 text-white font-semibold rounded-xl shadow-sm transition cursor-pointer"
             >
               {saveSuccess ? (
                 <>
@@ -184,25 +170,24 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           </div>
         </form>
 
-        {/* My Applications History */}
         {applications.length > 0 && (
-          <div className="space-y-3 pt-3 border-t border-slate-800">
-            <h4 className="font-bold text-white text-xs uppercase tracking-wider flex items-center gap-1.5">
-              <Briefcase className="w-3.5 h-3.5 text-emerald-400" /> Submitted Applications History
+          <div className="space-y-3 pt-3 border-t border-slate-100">
+            <h4 className="font-bold text-slate-900 text-xs uppercase tracking-wider flex items-center gap-1.5">
+              <Briefcase className="w-3.5 h-3.5 text-teal-700" /> Submitted Applications History
             </h4>
             <div className="space-y-2">
               {applications.map((app) => (
                 <div
                   key={app.id}
-                  className="p-3 rounded-xl bg-slate-950 border border-slate-800/80 flex items-center justify-between"
+                  className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between"
                 >
                   <div>
-                    <span className="font-semibold text-white block">{app.position}</span>
-                    <span className="text-[11px] text-slate-400">
+                    <span className="font-bold text-slate-900 block">{app.position}</span>
+                    <span className="text-[11px] text-slate-500">
                       {app.hiring?.society?.name || 'Society Directorate'}
                     </span>
                   </div>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-mono capitalize bg-emerald-950/60 text-emerald-400 border border-emerald-500/30">
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold capitalize bg-emerald-50 text-teal-800 border border-emerald-200">
                     {app.status}
                   </span>
                 </div>

@@ -13,8 +13,11 @@
 CREATE OR REPLACE FUNCTION public.check_uet_email_domain()
 RETURNS TRIGGER AS $$
 BEGIN
-    IF NEW.email IS NULL OR LOWER(NEW.email) NOT LIKE '%@uet.edu.pk' THEN
-        RAISE EXCEPTION 'Access Denied: Only verified @uet.edu.pk email addresses are allowed to register.'
+    IF NEW.email IS NULL OR (
+        LOWER(NEW.email) NOT LIKE '%@uet.edu.pk'
+        AND LOWER(NEW.email) NOT LIKE '%@student.uet.edu.pk'
+    ) THEN
+        RAISE EXCEPTION 'Access Denied: Only verified @uet.edu.pk or @student.uet.edu.pk email addresses are allowed to register.'
             USING ERRCODE = 'P0001';
     END IF;
     RETURN NEW;

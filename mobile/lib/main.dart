@@ -21,7 +21,7 @@ class ResilientHttpOverrides extends HttpOverrides {
       }
       return false;
     };
-    client.connectionTimeout = const Duration(seconds: 10);
+    client.connectionTimeout = const Duration(seconds: 6);
     return client;
   }
 }
@@ -37,12 +37,14 @@ void main() async {
     DeviceOrientation.portraitUp,
   ]);
 
-  // System UI Overlay styling (Teal status bar accent)
+  // System UI Overlay styling (clean light status bar & nav bar)
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
       statusBarIconBrightness: Brightness.dark,
       statusBarBrightness: Brightness.light,
+      systemNavigationBarColor: Colors.white,
+      systemNavigationBarIconBrightness: Brightness.dark,
     ),
   );
 
@@ -73,7 +75,7 @@ class UetSocietiesApp extends ConsumerWidget {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
-      themeMode: ThemeMode.system, // Auto responds to system light/dark mode
+      themeMode: ThemeMode.light,
       routerConfig: router,
     );
   }

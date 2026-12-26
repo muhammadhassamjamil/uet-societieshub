@@ -1,5 +1,5 @@
 import React, { useState, useEffect, Suspense, lazy } from 'react';
-import { supabase } from './lib/supabase';
+import { supabase, BACKEND_STATUS_EVENT } from './lib/supabase';
 import { Profile, Hiring, Event, Post, Society, Group } from './types';
 import { Navbar, NavTab } from './components/Navbar';
 import { AuthModal } from './components/AuthModal';
@@ -13,9 +13,11 @@ import {
   GraduationCap,
   Globe,
   Loader2,
+  CloudOff,
+  RefreshCw,
 } from 'lucide-react';
 
-// DEF-15: Code-splitting sections for high performance and fast initial paint
+// Code-splitting sections for fast initial paint
 const FeedSection = lazy(() =>
   import('./components/FeedSection').then((m) => ({ default: m.FeedSection }))
 );
@@ -38,8 +40,8 @@ const AdminSection = lazy(() =>
 function SectionFallback() {
   return (
     <div className="py-24 flex flex-col items-center justify-center gap-3 text-slate-500 animate-fadeIn">
-      <Loader2 className="w-7 h-7 text-emerald-400 animate-spin" />
-      <span className="text-xs font-mono">Loading campus module...</span>
+      <Loader2 className="w-7 h-7 text-teal-600 animate-spin" />
+      <span className="text-xs font-medium">Loading campus module...</span>
     </div>
   );
 }
@@ -47,9 +49,8 @@ function SectionFallback() {
 function AppContent() {
   const { showToast } = useToast();
   const [currentUser, setCurrentUser] = useState<Profile | null>(null);
-
-  // DEF-01: Initialize activeTab from URL search params
   const [activeTab, setActiveTab] = useState<NavTab>(() => getAppUrlState().tab);
+  const [backendOffline, setBackendOffline] = useState(false);
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
@@ -58,12 +59,21 @@ function AppContent() {
   const [selectedHiringForApply, setSelectedHiringForApply] = useState<Hiring | null>(null);
   const [selectedEventForRegister, setSelectedEventForRegister] = useState<Event | null>(null);
 
-  // In-memory cache for seamless, instant tab switching without blank card repaints
+  // In-memory cache for seamless, instant tab switching
   const [cachedPosts, setCachedPosts] = useState<Post[]>([]);
   const [cachedEvents, setCachedEvents] = useState<Event[]>([]);
   const [cachedSocieties, setCachedSocieties] = useState<Society[]>([]);
   const [cachedHirings, setCachedHirings] = useState<Hiring[]>([]);
   const [cachedGroups, setCachedGroups] = useState<Group[]>([]);
+
+  useEffect(() => {
+    const onStatus = (e: globalThis.Event) => {
+      const detail = (e as CustomEvent<{ offline: boolean }>).detail;
+      setBackendOffline(Boolean(detail?.offline));
+    };
+    window.addEventListener(BACKEND_STATUS_EVENT, onStatus);
+    return () => window.removeEventListener(BACKEND_STATUS_EVENT, onStatus);
+  }, []);
 
   // Initialize Auth & Profile
   useEffect(() => {
@@ -95,7 +105,7 @@ function AppContent() {
           }
         }
       } catch (err) {
-        console.error('Error restoring session:', err);
+        console.warn('Session restoration skipped (backend unreachable):', err);
       }
     };
 
@@ -105,12 +115,16 @@ function AppContent() {
       data: { subscription },
     } = supabase.auth.onAuthStateChange(async (_event, session) => {
       if (session?.user) {
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('*')
-          .eq('id', session.user.id)
-          .single();
-        if (profile) setCurrentUser(profile);
+        try {
+          const { data: profile } = await supabase
+            .from('profiles')
+            .select('*')
+            .eq('id', session.user.id)
+            .single();
+          if (profile) setCurrentUser(profile);
+        } catch (err) {
+          console.warn('Profile fetch skipped:', err);
+        }
       } else {
         setCurrentUser(null);
       }
@@ -121,7 +135,6 @@ function AppContent() {
     };
   }, []);
 
-  // DEF-01: Synchronize browser URL query parameters and listen for popstate (Back/Forward)
   const handleTabChange = (tab: NavTab) => {
     setActiveTab(tab);
     syncAppUrl({ tab });
@@ -137,7 +150,6 @@ function AppContent() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  // Close auth modal when user signs in
   useEffect(() => {
     if (currentUser) {
       setAuthModalOpen(false);
@@ -150,7 +162,11 @@ function AppContent() {
   };
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
+    try {
+      await supabase.auth.signOut();
+    } catch (_) {
+      // Ignore network signout failure
+    }
     setCurrentUser(null);
     showToast('Signed out of student session.', 'info');
   };
@@ -161,7 +177,7 @@ function AppContent() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans">
+    <div className="min-h-screen bg-[#f5f8f7] text-slate-900 flex flex-col">
       {/* Main Navigation */}
       <Navbar
         activeTab={activeTab}
@@ -173,8 +189,30 @@ function AppContent() {
         onOpenDownloadApk={() => setDownloadApkOpen(true)}
       />
 
+      {/* Non-intrusive Preview / Offline Banner */}
+      {backendOffline && (
+        <div className="bg-amber-50 border-b border-amber-200/90 text-amber-900">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2">
+              <CloudOff className="w-4 h-4 text-amber-600 shrink-0" />
+              <span>
+                <strong>Preview Mode:</strong> Unable to reach the cloud database right now, so sample UET campus data is displayed. Check your connection or Supabase project status.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white hover:bg-amber-100/70 border border-amber-300/80 text-amber-800 font-semibold transition cursor-pointer"
+            >
+              <RefreshCw className="w-3 h-3" />
+              <span>Retry</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Main Content Area */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-8">
         <Suspense fallback={<SectionFallback />}>
           {activeTab === 'feed' && (
             <FeedSection
@@ -236,29 +274,31 @@ function AppContent() {
         </Suspense>
       </main>
 
-      {/* Footer (triggers download modal and valid release download) */}
-      <footer className="border-t border-slate-900 bg-slate-950/80 py-8 mt-12 text-xs text-slate-500">
+      {/* Footer */}
+      <footer className="border-t border-slate-200/80 bg-white py-7 mt-12 text-xs text-slate-500">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-2">
-            <GraduationCap className="w-4 h-4 text-emerald-400" />
-            <span className="font-semibold text-slate-300">UET Societies Hub</span>
-            <span>&bull; University of Engineering and Technology, Lahore</span>
+            <div className="w-7 h-7 rounded-lg bg-emerald-50 border border-emerald-200/70 flex items-center justify-center">
+              <GraduationCap className="w-4 h-4 text-teal-700" />
+            </div>
+            <span className="font-bold text-slate-800">UET Societies Hub</span>
+            <span className="text-slate-400">&bull; University of Engineering and Technology, Lahore</span>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-5">
             <button
               type="button"
               onClick={() => setDownloadApkOpen(true)}
-              className="hover:text-emerald-400 flex items-center gap-1 transition cursor-pointer"
+              className="hover:text-teal-700 font-medium flex items-center gap-1.5 transition cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Download Android APK (v1.0.0)</span>
             </button>
             <a
-              href="https://github.com/junaidqc/uet-societies-hub"
+              href="https://github.com/muhammadhassamjamil/uet-societieshub"
               target="_blank"
               rel="noreferrer"
-              className="hover:text-emerald-400 flex items-center gap-1 transition cursor-pointer"
+              className="hover:text-teal-700 font-medium flex items-center gap-1.5 transition cursor-pointer"
             >
               <Globe className="w-3.5 h-3.5" />
               <span>GitHub Repository</span>
@@ -282,7 +322,6 @@ function AppContent() {
         onProfileUpdated={(updated) => setCurrentUser(updated)}
       />
 
-      {/* Android APK Download Modal */}
       <DownloadApkModal
         isOpen={downloadApkOpen}
         onClose={() => setDownloadApkOpen(false)}
@@ -292,7 +331,6 @@ function AppContent() {
         }}
       />
 
-      {/* Event Registration Modal */}
       <EventRegistrationModal
         isOpen={!!selectedEventForRegister}
         onClose={() => setSelectedEventForRegister(null)}

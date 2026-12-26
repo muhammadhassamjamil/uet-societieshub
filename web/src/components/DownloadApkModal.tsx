@@ -1,5 +1,5 @@
 import React from 'react';
-import { Smartphone, Shield, FileCheck, ArrowDownToLine } from 'lucide-react';
+import { Shield, FileCheck, ArrowDownToLine } from 'lucide-react';
 import { Modal } from './common/Modal';
 
 interface DownloadApkModalProps {
@@ -9,7 +9,7 @@ interface DownloadApkModalProps {
 }
 
 export const APK_RELEASE_URL =
-  'https://github.com/junaidqc/uet-societies-hub/releases/download/latest/app-release.apk';
+  'https://github.com/muhammadhassamjamil/uet-societieshub/releases/download/latest/app-release.apk';
 
 export const DownloadApkModal: React.FC<DownloadApkModalProps> = ({
   isOpen,
@@ -30,52 +30,49 @@ export const DownloadApkModal: React.FC<DownloadApkModalProps> = ({
       maxWidth="max-w-md"
     >
       <div className="p-6 space-y-5 text-xs">
-        {/* Release Specs Box */}
-        <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 space-y-2.5">
-          <div className="flex items-center justify-between text-slate-300">
+        <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2.5">
+          <div className="flex items-center justify-between">
             <span className="text-slate-500">Release Version:</span>
-            <span className="font-mono font-bold text-emerald-400">v1.0.0 (Production Release)</span>
+            <span className="font-mono font-bold text-teal-700">v1.0.0 (Production Release)</span>
           </div>
-          <div className="flex items-center justify-between text-slate-300">
+          <div className="flex items-center justify-between">
             <span className="text-slate-500">Architecture:</span>
-            <span className="font-mono text-white">Universal ARM64 / ARMv7 / x86_64</span>
+            <span className="font-mono text-slate-800">Universal ARM64 / ARMv7 / x86_64</span>
           </div>
-          <div className="flex items-center justify-between text-slate-300">
+          <div className="flex items-center justify-between">
             <span className="text-slate-500">Package Size:</span>
-            <span className="font-mono text-white">36.7 MB</span>
+            <span className="font-mono text-slate-800">36.7 MB</span>
           </div>
-          <div className="flex items-center justify-between text-slate-300">
+          <div className="flex items-center justify-between">
             <span className="text-slate-500">Compatibility:</span>
-            <span className="text-white">Android 8.0 (Oreo) & newer</span>
+            <span className="text-slate-800">Android 8.0 (Oreo) &amp; newer</span>
           </div>
-          <div className="flex items-center justify-between text-slate-300">
+          <div className="flex items-center justify-between">
             <span className="text-slate-500">Security:</span>
-            <span className="text-emerald-400 flex items-center gap-1 font-semibold">
+            <span className="text-emerald-700 flex items-center gap-1 font-semibold">
               <Shield className="w-3.5 h-3.5" /> Verified GitHub Asset Release
             </span>
           </div>
         </div>
 
-        {/* Direct Download Button */}
         <button
           type="button"
           onClick={handleDownload}
-          className="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold rounded-2xl shadow-xl shadow-emerald-950/50 flex items-center justify-center gap-2 transition duration-150 text-sm cursor-pointer"
+          className="w-full py-3 px-4 bg-teal-700 hover:bg-teal-600 text-white font-semibold rounded-2xl shadow-md shadow-teal-900/15 flex items-center justify-center gap-2 transition text-sm cursor-pointer"
         >
           <ArrowDownToLine className="w-4 h-4" />
           <span>Download app-release.apk (36.7 MB)</span>
         </button>
 
-        {/* Fast Installation Guide */}
-        <div className="p-3.5 rounded-2xl bg-slate-950/50 border border-slate-800/80 space-y-1.5 text-slate-400 text-[11px]">
-          <p className="font-semibold text-slate-300 flex items-center gap-1.5">
-            <FileCheck className="w-3.5 h-3.5 text-emerald-400" /> Fast Installation Guide:
+        <div className="p-3.5 rounded-2xl bg-emerald-50/50 border border-emerald-200/70 space-y-1.5 text-slate-600 text-[11px]">
+          <p className="font-bold text-slate-800 flex items-center gap-1.5">
+            <FileCheck className="w-3.5 h-3.5 text-teal-700" /> Fast Installation Guide:
           </p>
-          <ol className="list-decimal list-inside space-y-1 pl-1 text-slate-400">
+          <ol className="list-decimal list-inside space-y-1 pl-1">
             <li>Click the download button above to retrieve the package.</li>
-            <li>Pull down notifications on your Android device and tap <code className="text-emerald-300 font-mono">app-release.apk</code>.</li>
-            <li>Select <strong>Install</strong> (toggle "Allow unknown sources" if prompted by Android).</li>
-            <li>Launch the application and sign in with your official university credentials.</li>
+            <li>Pull down notifications on your Android device and tap <code className="text-teal-800 font-mono font-semibold">app-release.apk</code>.</li>
+            <li>Select <strong>Install</strong> (allow unknown sources if prompted).</li>
+            <li>Launch the app and sign in with your university credentials.</li>
           </ol>
         </div>
       </div>

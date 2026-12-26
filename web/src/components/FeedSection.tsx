@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Heart,
   MessageCircle,
@@ -18,7 +18,8 @@ import {
   Award,
   Flame,
 } from 'lucide-react';
-import { supabase } from '../lib/supabase';
+import { supabase, isNetworkFetchError, emitBackendOffline } from '../lib/supabase';
+import { FALLBACK_POSTS, FALLBACK_EVENTS, FALLBACK_SOCIETIES } from '../lib/fallbackData';
 import { Post, Event, Profile, PostComment } from '../types';
 import { useToast } from './Toast';
 import { formatPKTDate, getRelativeTime } from '../utils/date';
@@ -43,7 +44,7 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
   currentUser,
   onRequireAuth,
   onNavigateToCalendar,
-  onNavigateToSocieties,
+  onNavigateToSocieties: _onNavigateToSocieties,
   onRegisterEvent,
   cachedPosts = [],
   cachedEvents = [],
@@ -72,12 +73,9 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
   const [submittingPost, setSubmittingPost] = useState(false);
   const [societiesList, setSocietiesList] = useState<{ id: string; name: string }[]>([]);
 
-  // Fetch posts and events
-  const fetchData = async () => {
-    if (posts.length === 0) setLoading(true);
+  const fetchData = useCallback(async () => {
     setFetchError(null);
     try {
-      // 1. Fetch posts with society info
       const { data: postsData, error: postsErr } = await supabase
         .from('posts')
         .select(`
@@ -90,7 +88,6 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
 
       if (postsErr) throw postsErr;
 
-      // 2. Fetch likes counts and user status
       const { data: likesData } = await supabase.from('post_likes').select('post_id, user_id');
       const { data: commentsCountData } = await supabase.from('post_comments').select('post_id');
 
@@ -118,25 +115,21 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
 
       setPosts(processedPosts);
 
-      // 3. Fetch upcoming events
       const { data: eventsData } = await supabase
         .from('events')
-        .select(`
-          *,
-          society:societies(*)
-        `)
+        .select(`*, society:societies(*)`)
         .gte('end_time', new Date().toISOString())
         .order('start_time', { ascending: true })
         .limit(4);
 
       const processedEvents = eventsData || [];
       setEvents(processedEvents);
+      emitBackendOffline(false);
 
       if (onCacheData) {
         onCacheData(processedPosts, processedEvents);
       }
 
-      // 4. Fetch societies list for create post modal
       const { data: socData } = await supabase
         .from('societies')
         .select('id, name')
@@ -146,18 +139,31 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
         setSelectedSocietyId(socData[0].id);
       }
     } catch (err: any) {
-      console.error('Error fetching feed:', err);
-      setFetchError(err.message || 'Failed to load campus announcements.');
+      if (isNetworkFetchError(err)) {
+        emitBackendOffline(true);
+        const upcoming = FALLBACK_EVENTS.filter(
+          (e) => new Date(e.end_time).getTime() >= Date.now()
+        );
+        setPosts(FALLBACK_POSTS);
+        setEvents(upcoming);
+        setSocietiesList(FALLBACK_SOCIETIES.map((s) => ({ id: s.id, name: s.name })));
+        setSelectedSocietyId(FALLBACK_SOCIETIES[0].id);
+        if (onCacheData) {
+          onCacheData(FALLBACK_POSTS, upcoming);
+        }
+      } else {
+        console.error('Error fetching feed:', err);
+        setFetchError(err.message || 'Failed to load campus announcements.');
+      }
     } finally {
       setLoading(false);
     }
-  };
+  }, [currentUser, onCacheData]);
 
   useEffect(() => {
-    fetchData();
-  }, [currentUser]);
+    void fetchData();
+  }, [fetchData]);
 
-  // Handle like toggle
   const handleToggleLike = async (post: Post) => {
     if (!currentUser) {
       onRequireAuth();
@@ -167,7 +173,6 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
     const hasLiked = post.user_has_liked;
     const newCount = (post.likes_count || 0) + (hasLiked ? -1 : 1);
 
-    // Optimistic UI update
     setPosts((prev) =>
       prev.map((p) =>
         p.id === post.id
@@ -189,35 +194,35 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
           .insert({ post_id: post.id, user_id: currentUser.id });
       }
     } catch (err) {
-      console.error('Like toggle failed:', err);
-      fetchData();
+      if (!isNetworkFetchError(err)) {
+        console.error('Like toggle failed:', err);
+        void fetchData();
+      }
     }
   };
 
-  // Open comments
   const handleOpenComments = async (post: Post) => {
     setActiveCommentsPost(post);
     setLoadingComments(true);
     try {
       const { data, error } = await supabase
         .from('post_comments')
-        .select(`
-          *,
-          user:profiles(*)
-        `)
+        .select(`*, user:profiles(*)`)
         .eq('post_id', post.id)
         .order('created_at', { ascending: true });
 
       if (error) throw error;
       setComments(data || []);
     } catch (err) {
-      console.error('Error fetching comments:', err);
+      if (!isNetworkFetchError(err)) {
+        console.error('Error fetching comments:', err);
+      }
+      setComments([]);
     } finally {
       setLoadingComments(false);
     }
   };
 
-  // Submit comment
   const handleAddComment = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!newCommentText.trim() || !activeCommentsPost) return;
@@ -267,7 +272,6 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
     }
   };
 
-  // Share post with visual toast feedback
   const handleSharePost = async (post: Post) => {
     const shareUrl = window.location.href;
     const shareText = `${post.title} | UET Societies Hub`;
@@ -290,15 +294,14 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
           url: shareUrl,
         });
         showToast('Shared successfully!', 'success');
-      } catch (e) {
-        // Ignored
+      } catch {
+        // User cancelled share dialog
       }
     } else {
       showToast('Link copied to clipboard!', 'success');
     }
   };
 
-  // Create post
   const handleCreatePost = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newPostTitle.trim() || !newPostContent.trim() || !selectedSocietyId) return;
@@ -343,7 +346,6 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
     }
   };
 
-  // Filter posts by category and normalized search query
   const normalizedQuery = normalizeSearchQuery(searchQuery);
   const filteredPosts = posts.filter((p) => {
     if (filterCategory === 'technical' && p.society?.category !== 'Technical') return false;
@@ -361,68 +363,70 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
 
   return (
     <div className="space-y-8 animate-fadeIn">
-      {/* Step 3 Redesign: Modern Editorial Campus-Tech Hero */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-slate-900 via-slate-900/90 to-emerald-950/30 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl">
-        <div className="absolute top-0 right-0 w-96 h-96 bg-emerald-500/5 rounded-full blur-3xl pointer-events-none" />
-        
+      {/* Modern Airy Light Hero */}
+      <section className="relative overflow-hidden bg-gradient-to-br from-white via-emerald-50/60 to-teal-50/90 border border-emerald-200/70 rounded-3xl p-6 sm:p-8 shadow-sm">
+        <div className="absolute -top-24 -right-24 w-96 h-96 bg-emerald-300/20 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute -bottom-24 -left-16 w-72 h-72 bg-teal-200/25 rounded-full blur-3xl pointer-events-none" />
+
         <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6 relative z-10">
           <div className="space-y-3 max-w-2xl">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-semibold">
-              <Sparkles className="w-3.5 h-3.5" /> Official UET Student Council Platform
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-emerald-200/90 text-teal-800 text-xs font-semibold shadow-sm">
+              <Sparkles className="w-3.5 h-3.5 text-emerald-600" /> Official UET Student Council Platform
             </div>
-            <h1 className="text-2xl sm:text-4xl font-black text-white tracking-tight leading-tight">
-              Where Engineering Leadership Meets Innovation
+            <h1 className="text-2xl sm:text-4xl font-extrabold text-slate-900 tracking-tight leading-[1.15]">
+              Where Engineering Leadership Meets{' '}
+              <span className="text-transparent bg-clip-text bg-gradient-to-r from-teal-700 to-emerald-600">
+                Innovation
+              </span>
             </h1>
-            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-xl">
+            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed max-w-xl">
               Stay ahead with real-time official bulletins, hackathons, annual symposiums, and recruitment drives across all chartered societies of UET Lahore.
             </p>
           </div>
 
-          {/* Quick Metrics Counter Grid */}
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-3 w-full lg:w-auto shrink-0">
-            <StatCounter label="Chartered Societies" target={24} suffix="+" icon={<Award className="w-4 h-4 text-emerald-400" />} />
-            <StatCounter label="Active Members" target={1850} suffix="+" icon={<Users className="w-4 h-4 text-emerald-400" />} />
-            <StatCounter label="Campus Hackathons" target={42} suffix="" icon={<Flame className="w-4 h-4 text-emerald-400" />} />
-            <StatCounter label="Flagship Events" target={115} suffix="+" icon={<Calendar className="w-4 h-4 text-emerald-400" />} />
+            <StatCounter label="Chartered Societies" target={24} suffix="+" icon={<Award className="w-4 h-4 text-teal-700" />} />
+            <StatCounter label="Active Members" target={1850} suffix="+" icon={<Users className="w-4 h-4 text-teal-700" />} />
+            <StatCounter label="Campus Hackathons" target={42} suffix="" icon={<Flame className="w-4 h-4 text-teal-700" />} />
+            <StatCounter label="Flagship Events" target={115} suffix="+" icon={<Calendar className="w-4 h-4 text-teal-700" />} />
           </div>
         </div>
 
-        {/* Step 3: Infinite Marquee of Chartered Society Emblems */}
-        <div className="mt-6 pt-6 border-t border-slate-800/80">
-          <div className="flex items-center justify-between text-[11px] font-mono text-slate-500 mb-2 uppercase tracking-wider">
+        <div className="mt-6 pt-5 border-t border-emerald-200/60 relative z-10">
+          <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 mb-2.5 uppercase tracking-wider">
             <span>Official Chartered Student Societies</span>
-            <span>UET Lahore Accreditation</span>
+            <span className="text-teal-700">UET Lahore Accreditation</span>
           </div>
           <MarqueeTicker />
         </div>
       </section>
 
-      {/* Flagship Events Carousel Banner */}
-      <section className="bg-slate-900/90 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-xl relative overflow-hidden">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-4">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-emerald-400">
+      {/* Flagship Events Showcase */}
+      <section className="bg-white border border-slate-200/90 rounded-3xl p-5 sm:p-6 shadow-sm">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-5">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 bg-emerald-50 border border-emerald-200/70 rounded-xl text-teal-700">
               <Calendar className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base sm:text-lg font-bold text-white">
-                Upcoming Flagship Events & Hackathons
+              <h2 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight">
+                Upcoming Flagship Events &amp; Hackathons
               </h2>
-              <p className="text-xs text-slate-400">
-                Official UET student competitions, declamations & symposiums
+              <p className="text-xs text-slate-500">
+                Official UET student competitions, declamations &amp; symposiums
               </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onNavigateToCalendar}
-            className="flex items-center gap-1.5 text-xs font-semibold text-emerald-400 hover:text-emerald-300 transition cursor-pointer"
+            className="flex items-center gap-1 text-xs font-bold text-teal-700 hover:text-teal-600 transition cursor-pointer"
           >
             <span>View Full Calendar</span>
             <ChevronRight className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Horizontal Event Cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {events.length > 0 ? (
             events.map((evt) => {
@@ -430,36 +434,36 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
               return (
                 <div
                   key={evt.id}
-                  className="tech-card bg-slate-950/80 border border-slate-800/90 hover:border-emerald-500/40 rounded-2xl p-4 flex flex-col justify-between transition group"
+                  className="tech-card bg-slate-50/60 hover:bg-white border border-slate-200/90 hover:border-emerald-300 rounded-2xl p-4 flex flex-col justify-between group"
                 >
                   <div>
-                    <div className="flex items-center justify-between gap-2 mb-2">
-                      <span className="text-[10px] font-semibold tracking-wider uppercase px-2 py-0.5 rounded-full bg-emerald-950/60 border border-emerald-500/30 text-emerald-300 truncate">
+                    <div className="flex items-center justify-between gap-2 mb-2.5">
+                      <span className="text-[10px] font-bold tracking-wide uppercase px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-teal-800 truncate">
                         {evt.society?.name || 'UET Campus'}
                       </span>
-                      <span className="text-[11px] font-mono text-slate-400 flex items-center gap-1">
-                        <Clock className="w-3 h-3 text-emerald-400" /> {startDate}
+                      <span className="text-[11px] font-medium text-slate-500 flex items-center gap-1 shrink-0">
+                        <Clock className="w-3 h-3 text-teal-600" /> {startDate}
                       </span>
                     </div>
 
-                    <h4 className="text-sm font-bold text-white group-hover:text-emerald-300 transition line-clamp-2">
+                    <h3 className="text-sm font-bold text-slate-900 group-hover:text-teal-800 transition line-clamp-2">
                       {evt.title}
-                    </h4>
-                    <p className="text-xs text-slate-400 mt-1 line-clamp-2">{evt.description}</p>
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-1.5 line-clamp-2 leading-relaxed">{evt.description}</p>
                   </div>
 
-                  <div className="mt-4 pt-3 border-t border-slate-800/80 flex items-center justify-between">
-                    <span className="text-[11px] text-slate-400 flex items-center gap-1 truncate max-w-[60%]">
-                      <MapPin className="w-3 h-3 text-slate-500 shrink-0" />
+                  <div className="mt-4 pt-3 border-t border-slate-200/70 flex items-center justify-between">
+                    <span className="text-[11px] text-slate-500 flex items-center gap-1 truncate max-w-[60%]">
+                      <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
                       <span className="truncate">{evt.venue}</span>
                     </span>
 
                     <button
                       type="button"
                       onClick={() => onRegisterEvent(evt)}
-                      className="text-xs font-semibold text-emerald-400 hover:text-emerald-300 hover:underline flex items-center gap-1 cursor-pointer"
+                      className="text-xs font-bold text-teal-700 hover:text-teal-600 hover:underline flex items-center gap-1 cursor-pointer"
                     >
-                      <Ticket className="w-3 h-3" />
+                      <Ticket className="w-3.5 h-3.5" />
                       <span>Register</span>
                       <span>&rarr;</span>
                     </button>
@@ -468,16 +472,15 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
               );
             })
           ) : (
-            <div className="col-span-full py-8 text-center text-sm text-slate-400">
+            <div className="col-span-full py-10 text-center text-sm text-slate-500">
               No upcoming events scheduled right now.
             </div>
           )}
         </div>
       </section>
 
-      {/* Main Feed Header, Search & Filter Controls */}
+      {/* Feed Controls */}
       <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
-        {/* Category Filter Pills */}
         <div className="flex items-center gap-2 overflow-x-auto pb-1">
           {[
             { id: 'all', label: 'All Updates' },
@@ -487,11 +490,12 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
           ].map((cat) => (
             <button
               key={cat.id}
+              type="button"
               onClick={() => setFilterCategory(cat.id)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap transition cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
                 filterCategory === cat.id
-                  ? 'bg-emerald-600 text-white shadow-md shadow-emerald-950'
-                  : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800'
+                  ? 'bg-teal-700 text-white shadow-sm shadow-teal-900/20'
+                  : 'bg-white hover:bg-slate-50 text-slate-600 border border-slate-200'
               }`}
             >
               {cat.label}
@@ -499,22 +503,21 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
           ))}
         </div>
 
-        {/* Search announcements input & create post action */}
         <div className="flex items-center gap-2">
           <div className="relative flex-1 sm:w-64">
-            <Search className="w-4 h-4 text-slate-500 absolute left-3 top-2.5" />
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
             <input
               type="text"
               placeholder="Search announcements..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-800 rounded-xl pl-9 pr-8 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+              className="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-8 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-teal-600 shadow-sm"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 top-2 text-slate-400 hover:text-white"
+                className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-700 cursor-pointer"
                 aria-label="Clear announcement search"
               >
                 <X className="w-3.5 h-3.5" />
@@ -524,116 +527,109 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
 
           {currentUser && (
             <button
+              type="button"
               onClick={() => setCreatePostOpen(true)}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-white transition cursor-pointer shrink-0"
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-emerald-50 border border-emerald-200 text-xs font-bold text-teal-800 transition cursor-pointer shrink-0 shadow-sm"
             >
-              <PlusCircle className="w-4 h-4 text-emerald-400" />
+              <PlusCircle className="w-4 h-4 text-teal-700" />
               <span>Post Update</span>
             </button>
           )}
         </div>
       </div>
 
-      {/* Error state banner */}
       {fetchError && posts.length === 0 && (
         <ErrorState
           title="Failed to Load Campus Bulletins"
           message={fetchError}
-          onRetry={fetchData}
+          onRetry={() => void fetchData()}
         />
       )}
 
-      {/* Feed Cards List */}
+      {/* Feed Cards */}
       {loading ? (
         <div className="space-y-4">
           {[1, 2, 3].map((i) => (
             <div
               key={i}
-              className="bg-slate-900/80 border border-slate-800 rounded-3xl p-6 space-y-4 animate-pulse"
+              className="bg-white border border-slate-200 rounded-3xl p-6 space-y-4 animate-pulse"
             >
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-slate-800" />
+                <div className="w-10 h-10 rounded-2xl bg-slate-200/80" />
                 <div className="space-y-1.5 flex-1">
-                  <div className="h-4 w-40 bg-slate-800 rounded" />
-                  <div className="h-3 w-24 bg-slate-800/60 rounded" />
+                  <div className="h-4 w-40 bg-slate-200/80 rounded" />
+                  <div className="h-3 w-24 bg-slate-100 rounded" />
                 </div>
               </div>
-              <div className="h-5 w-3/4 bg-slate-800 rounded" />
+              <div className="h-5 w-3/4 bg-slate-200/80 rounded" />
               <div className="space-y-2">
-                <div className="h-3.5 w-full bg-slate-800/70 rounded" />
-                <div className="h-3.5 w-5/6 bg-slate-800/70 rounded" />
-              </div>
-              <div className="pt-3 border-t border-slate-800 flex justify-between">
-                <div className="h-6 w-20 bg-slate-800 rounded" />
-                <div className="h-6 w-8 bg-slate-800 rounded" />
+                <div className="h-3.5 w-full bg-slate-100 rounded" />
+                <div className="h-3.5 w-5/6 bg-slate-100 rounded" />
               </div>
             </div>
           ))}
         </div>
       ) : filteredPosts.length > 0 ? (
-        <div className="space-y-5">
+        <div className="space-y-4">
           {filteredPosts.map((post) => {
             const timeAgo = getRelativeTime(post.created_at);
             return (
               <article
                 key={post.id}
-                className="tech-card bg-slate-900/90 border border-slate-800/90 hover:border-slate-700/80 rounded-3xl p-5 sm:p-6 shadow-xl transition-all"
+                className="tech-card bg-white border border-slate-200/90 hover:border-emerald-300 rounded-3xl p-5 sm:p-6 transition-all"
               >
-                {/* Author / Society Header */}
                 <div className="flex items-center justify-between mb-4">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-500/20 to-teal-500/20 border border-emerald-500/30 flex items-center justify-center font-bold text-emerald-400 text-sm shadow">
+                    <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-emerald-50 to-teal-100/70 border border-emerald-200/80 flex items-center justify-center font-extrabold text-teal-800 text-sm">
                       {post.society?.name?.charAt(0) || 'U'}
                     </div>
                     <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-white text-sm">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-bold text-slate-900 text-sm">
                           {post.society?.name || 'UET Campus'}
                         </span>
                         {post.is_pinned && (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-400 bg-amber-950/40 border border-amber-500/30 px-2 py-0.5 rounded-full">
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
                             <Pin className="w-2.5 h-2.5" /> Pinned
                           </span>
                         )}
                       </div>
-                      <p className="text-[11px] text-slate-400">
+                      <p className="text-[11px] text-slate-500 font-medium">
                         {post.society?.category} &bull; {timeAgo}
                       </p>
                     </div>
                   </div>
                 </div>
 
-                {/* Content */}
                 <div className="space-y-2 mb-4">
-                  <h3 className="text-base font-bold text-white leading-snug">{post.title}</h3>
-                  <p className="text-xs sm:text-sm text-slate-300 whitespace-pre-line leading-relaxed">
+                  <h3 className="text-base font-extrabold text-slate-900 leading-snug tracking-tight">
+                    {post.title}
+                  </h3>
+                  <p className="text-xs sm:text-sm text-slate-600 whitespace-pre-line leading-relaxed">
                     {post.content}
                   </p>
                 </div>
 
-                {/* Actions & Counters */}
-                <div className="pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs text-slate-400">
-                  <div className="flex items-center gap-4">
+                <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                  <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => handleToggleLike(post)}
-                      className={`flex items-center gap-1.5 transition cursor-pointer ${
+                      onClick={() => void handleToggleLike(post)}
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl transition cursor-pointer ${
                         post.user_has_liked
-                          ? 'text-rose-400 font-semibold'
-                          : 'hover:text-rose-400 text-slate-400'
+                          ? 'bg-rose-50 text-rose-600 font-bold border border-rose-200'
+                          : 'hover:bg-slate-50 hover:text-rose-600 border border-transparent'
                       }`}
                       aria-label="Like post"
                     >
-                      <Heart
-                        className={`w-4 h-4 ${post.user_has_liked ? 'fill-rose-500 text-rose-500' : ''}`}
-                      />
+                      <Heart className={`w-4 h-4 ${post.user_has_liked ? 'fill-rose-500 text-rose-500' : ''}`} />
                       <span>{post.likes_count || 0}</span>
                     </button>
 
                     <button
                       type="button"
-                      onClick={() => handleOpenComments(post)}
-                      className="flex items-center gap-1.5 hover:text-emerald-400 transition cursor-pointer"
+                      onClick={() => void handleOpenComments(post)}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-emerald-50 hover:text-teal-700 transition cursor-pointer"
                       aria-label="View comments"
                     >
                       <MessageCircle className="w-4 h-4" />
@@ -643,8 +639,8 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => handleSharePost(post)}
-                    className="flex items-center gap-1.5 hover:text-white transition cursor-pointer"
+                    onClick={() => void handleSharePost(post)}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-slate-50 hover:text-slate-900 transition cursor-pointer font-medium"
                     aria-label="Share announcement"
                   >
                     <Share2 className="w-4 h-4" />
@@ -656,8 +652,8 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
           })}
         </div>
       ) : (
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-12 text-center">
-          <p className="text-slate-400 text-sm">
+        <div className="bg-white border border-slate-200 rounded-3xl p-12 text-center shadow-sm">
+          <p className="text-slate-500 text-sm">
             {searchQuery
               ? `No announcements matching "${searchQuery}".`
               : 'No bulletins found in this category.'}
@@ -665,7 +661,7 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
         </div>
       )}
 
-      {/* Accessible Comments Modal */}
+      {/* Comments Modal */}
       <Modal
         isOpen={!!activeCommentsPost}
         onClose={() => setActiveCommentsPost(null)}
@@ -674,45 +670,43 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
         maxWidth="max-w-lg"
       >
         <div className="p-6 space-y-4 max-h-[75vh] flex flex-col">
-          {/* Scrollable Comments list */}
           <div className="flex-1 overflow-y-auto space-y-3 min-h-[200px] max-h-[360px] pr-1">
             {loadingComments ? (
-              <div className="py-8 text-center text-xs text-slate-500">Loading comments...</div>
+              <div className="py-8 text-center text-xs text-slate-400">Loading comments...</div>
             ) : comments.length > 0 ? (
               comments.map((comment) => (
-                <div key={comment.id} className="p-3 bg-slate-950 rounded-2xl border border-slate-800/80 text-xs space-y-1">
+                <div key={comment.id} className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200/80 text-xs space-y-1">
                   <div className="flex items-center justify-between">
-                    <span className="font-semibold text-white">
+                    <span className="font-bold text-slate-900">
                       {comment.user?.full_name || 'UET Student'}
                     </span>
-                    <span className="text-[10px] text-slate-500 font-mono">
+                    <span className="text-[10px] text-slate-400 font-medium">
                       {getRelativeTime(comment.created_at)}
                     </span>
                   </div>
-                  <p className="text-slate-300 leading-relaxed">{comment.content}</p>
+                  <p className="text-slate-600 leading-relaxed">{comment.content}</p>
                 </div>
               ))
             ) : (
-              <div className="py-8 text-center text-xs text-slate-500">
+              <div className="py-8 text-center text-xs text-slate-400">
                 No comments yet. Start the conversation below!
               </div>
             )}
           </div>
 
-          {/* Comment Form (supports Enter and button click) */}
-          <form onSubmit={handleAddComment} className="pt-3 border-t border-slate-800 flex items-center gap-2">
+          <form onSubmit={handleAddComment} className="pt-3 border-t border-slate-100 flex items-center gap-2">
             <input
               type="text"
               placeholder={currentUser ? 'Write a respectful comment...' : 'Sign in to comment'}
               disabled={!currentUser || submittingComment}
               value={newCommentText}
               onChange={(e) => setNewCommentText(e.target.value)}
-              className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+              className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-teal-600"
             />
             <button
               type="submit"
               disabled={!currentUser || submittingComment || !newCommentText.trim()}
-              className="p-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white rounded-xl shadow-md transition cursor-pointer"
+              className="p-2.5 bg-teal-700 hover:bg-teal-600 disabled:opacity-40 text-white rounded-xl shadow-sm transition cursor-pointer"
               aria-label="Post comment"
             >
               <Send className="w-4 h-4" />
@@ -721,7 +715,7 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
         </div>
       </Modal>
 
-      {/* Accessible Create Post Modal */}
+      {/* Create Post Modal */}
       <Modal
         isOpen={createPostOpen}
         onClose={() => setCreatePostOpen(false)}
@@ -731,14 +725,14 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
       >
         <form onSubmit={handleCreatePost} className="p-6 space-y-4 text-xs">
           <div>
-            <label htmlFor="create-post-society" className="text-slate-300 font-medium block mb-1">
+            <label htmlFor="create-post-society" className="text-slate-700 font-semibold block mb-1">
               Publishing Society
             </label>
             <select
               id="create-post-society"
               value={selectedSocietyId}
               onChange={(e) => setSelectedSocietyId(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500 cursor-pointer"
+              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-slate-900 focus:outline-none focus:border-teal-600 cursor-pointer"
             >
               {societiesList.map((soc) => (
                 <option key={soc.id} value={soc.id}>
@@ -749,7 +743,7 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
           </div>
 
           <div>
-            <label htmlFor="create-post-title" className="text-slate-300 font-medium block mb-1">
+            <label htmlFor="create-post-title" className="text-slate-700 font-semibold block mb-1">
               Bulletin Headline
             </label>
             <input
@@ -759,12 +753,12 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
               placeholder="e.g. CodeSpree 2026: Round 1 Qualification Results"
               value={newPostTitle}
               onChange={(e) => setNewPostTitle(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500"
+              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-slate-900 focus:outline-none focus:border-teal-600"
             />
           </div>
 
           <div>
-            <label htmlFor="create-post-content" className="text-slate-300 font-medium block mb-1">
+            <label htmlFor="create-post-content" className="text-slate-700 font-semibold block mb-1">
               Official Body / Announcement Text
             </label>
             <textarea
@@ -774,22 +768,22 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
               placeholder="Detailed announcement, guidelines, venue details, and requirements..."
               value={newPostContent}
               onChange={(e) => setNewPostContent(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500 resize-none"
+              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-slate-900 focus:outline-none focus:border-teal-600 resize-none"
             />
           </div>
 
-          <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
             <button
               type="button"
               onClick={() => setCreatePostOpen(false)}
-              className="px-4 py-2 rounded-xl text-slate-400 hover:text-white transition cursor-pointer"
+              className="px-4 py-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition cursor-pointer font-semibold"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submittingPost}
-              className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold rounded-xl shadow-md shadow-emerald-950 transition cursor-pointer"
+              className="px-5 py-2 bg-teal-700 hover:bg-teal-600 text-white font-semibold rounded-xl shadow-sm transition cursor-pointer"
             >
               {submittingPost ? 'Publishing...' : 'Publish Announcement'}
             </button>

@@ -1,0 +1,341 @@
+import { Society, Post, Event, Hiring, Group, GroupMessage } from '../types';
+
+const now = Date.now();
+const daysFromNow = (days: number, hourOffset = 0) =>
+  new Date(now + days * 24 * 3600 * 1000 + hourOffset * 3600 * 1000).toISOString();
+const hoursAgo = (hours: number) => new Date(now - hours * 3600 * 1000).toISOString();
+
+export const FALLBACK_SOCIETIES: Society[] = [
+  {
+    id: '11111111-1111-1111-1111-111111111111',
+    name: 'ACM UET Lahore',
+    slug: 'acm-uet',
+    category: 'Technical',
+    description:
+      'Association for Computing Machinery, UET Lahore Student Chapter is the premier tech society organizing hackathons, coding workshops, and tech conferences.',
+    status: 'active',
+    email: 'acm@uet.edu.pk',
+    website: 'https://acm.uet.edu.pk',
+    social_links: { facebook: 'https://fb.com/acmuet', linkedin: 'https://linkedin.com/company/acmuet' },
+    follower_count: 482,
+    created_at: hoursAgo(24 * 120),
+    updated_at: hoursAgo(12),
+  },
+  {
+    id: '22222222-2222-2222-2222-222222222222',
+    name: 'IEEE UET Student Branch',
+    slug: 'ieee-uet',
+    category: 'Technical',
+    description:
+      'IEEE UET Student Branch empowers students with technological innovation and excellence through national conferences, embedded workshops, and robotics competitions.',
+    status: 'active',
+    email: 'ieee@uet.edu.pk',
+    website: 'https://ieee.uet.edu.pk',
+    social_links: { facebook: 'https://fb.com/ieeeuet', linkedin: 'https://linkedin.com/company/ieeeuet' },
+    follower_count: 620,
+    created_at: hoursAgo(24 * 180),
+    updated_at: hoursAgo(24),
+  },
+  {
+    id: '33333333-3333-3333-3333-333333333333',
+    name: 'UET Debating Society',
+    slug: 'uet-debating-society',
+    category: 'Literary',
+    description:
+      'The premier oratorical forum of UET Lahore cultivating parliamentary debating, declamations, and public speaking champions across national circuits.',
+    status: 'active',
+    email: 'debating@uet.edu.pk',
+    website: 'https://debating.uet.edu.pk',
+    social_links: { facebook: 'https://fb.com/uds.uet' },
+    follower_count: 340,
+    created_at: hoursAgo(24 * 90),
+    updated_at: hoursAgo(48),
+  },
+  {
+    id: '44444444-4444-4444-4444-444444444444',
+    name: 'Environmental Protection Society (EPS)',
+    slug: 'eps-uet',
+    category: 'Social',
+    description:
+      'Dedicated to green campus initiatives, tree plantation drives, environmental sustainability, and eco-friendly awareness campaigns across UET Lahore.',
+    status: 'active',
+    email: 'eps@uet.edu.pk',
+    website: 'https://eps.uet.edu.pk',
+    social_links: { facebook: 'https://fb.com/epsuet' },
+    follower_count: 295,
+    created_at: hoursAgo(24 * 140),
+    updated_at: hoursAgo(36),
+  },
+  {
+    id: '55555555-5555-5555-5555-555555555555',
+    name: 'UET Blood Donor Society (BDS)',
+    slug: 'bds-uet',
+    category: 'Social',
+    description:
+      'Connecting voluntary blood donors with patients in urgent need across teaching hospitals in Lahore. Serving humanity with every drop.',
+    status: 'active',
+    email: 'bds@uet.edu.pk',
+    website: 'https://bds.uet.edu.pk',
+    social_links: { facebook: 'https://fb.com/bdsuet' },
+    follower_count: 890,
+    created_at: hoursAgo(24 * 220),
+    updated_at: hoursAgo(8),
+  },
+  {
+    id: '66666666-6666-6666-6666-666666666666',
+    name: 'UET AI & Robotics Club',
+    slug: 'uet-ai-robotics',
+    category: 'Technical',
+    description:
+      'Advancing robotics research, applied machine learning, autonomous systems, and collaborative LLM hackathons among UET engineering students.',
+    status: 'active',
+    email: 'aiclub@uet.edu.pk',
+    website: 'https://ai.uet.edu.pk',
+    social_links: {},
+    follower_count: 415,
+    created_at: hoursAgo(24 * 75),
+    updated_at: hoursAgo(18),
+  },
+];
+
+export const FALLBACK_EVENTS: Event[] = [
+  {
+    id: 'f1111111-1111-1111-1111-111111111111',
+    society_id: FALLBACK_SOCIETIES[0].id,
+    society: FALLBACK_SOCIETIES[0],
+    title: 'UET Hackathon 2026: Code the Future',
+    description:
+      '48-hour high-intensity software hackathon solving smart campus challenges with modern web, mobile, and generative AI tools. PKR 500,000+ prize pool.',
+    venue: 'Main Auditorium & CS Labs',
+    start_time: daysFromNow(5, 9),
+    end_time: daysFromNow(7, 18),
+    registration_link: 'https://hackathon.uet.edu.pk',
+    is_public: true,
+    created_at: hoursAgo(24),
+    updated_at: hoursAgo(24),
+  },
+  {
+    id: 'f2222222-2222-2222-2222-222222222222',
+    society_id: FALLBACK_SOCIETIES[1].id,
+    society: FALLBACK_SOCIETIES[1],
+    title: 'RoboTech Expo & Line Following Contest',
+    description:
+      'Showcasing autonomous line-follower robots, embedded controllers, and industrial automation projects built by engineering students.',
+    venue: 'Chemical Engineering Hall',
+    start_time: daysFromNow(12, 10),
+    end_time: daysFromNow(12, 17),
+    registration_link: 'https://robotech.uet.edu.pk',
+    is_public: true,
+    created_at: hoursAgo(48),
+    updated_at: hoursAgo(48),
+  },
+  {
+    id: 'f3333333-3333-3333-3333-333333333333',
+    society_id: FALLBACK_SOCIETIES[4].id,
+    society: FALLBACK_SOCIETIES[4],
+    title: 'Annual Mega Blood Donation Camp',
+    description:
+      'Doctors and sterile collection units on site with complimentary blood screening reports and volunteer certificates for all donors.',
+    venue: 'Student Center Lawn',
+    start_time: daysFromNow(2, 10),
+    end_time: daysFromNow(2, 16),
+    registration_link: null,
+    is_public: true,
+    created_at: hoursAgo(12),
+    updated_at: hoursAgo(12),
+  },
+  {
+    id: 'f4444444-4444-4444-4444-444444444444',
+    society_id: FALLBACK_SOCIETIES[2].id,
+    society: FALLBACK_SOCIETIES[2],
+    title: 'All-Pakistan Bilingual Declamation',
+    description:
+      'National parliamentary debating and declamation championship hosting delegations from leading universities across Pakistan.',
+    venue: 'Auditorium Complex Hall B',
+    start_time: daysFromNow(-14, 10),
+    end_time: daysFromNow(-14, 17),
+    registration_link: null,
+    is_public: true,
+    created_at: hoursAgo(24 * 25),
+    updated_at: hoursAgo(24 * 25),
+  },
+];
+
+export const FALLBACK_POSTS: Post[] = [
+  {
+    id: 'e1111111-1111-1111-1111-111111111111',
+    society_id: FALLBACK_SOCIETIES[0].id,
+    society: FALLBACK_SOCIETIES[0],
+    author_id: '00000000-0000-0000-0000-000000000001',
+    title: 'Welcome to UET Societies Hub — Spring/Winter Orientation Week',
+    content:
+      'We are excited to welcome freshmen and returning students! Join us for hackathons, competitive programming clinics, robotics demos, and technical bootcamps throughout the semester.',
+    is_pinned: true,
+    is_public: true,
+    likes_count: 64,
+    comments_count: 5,
+    user_has_liked: false,
+    created_at: hoursAgo(3),
+    updated_at: hoursAgo(3),
+  },
+  {
+    id: 'e2222222-2222-2222-2222-222222222222',
+    society_id: FALLBACK_SOCIETIES[1].id,
+    society: FALLBACK_SOCIETIES[1],
+    author_id: '00000000-0000-0000-0000-000000000001',
+    title: 'Hands-On Workshop: Deep Learning & Embedded Vision',
+    content:
+      'Join us this Friday at CS Lab 3 for a practical workshop covering neural networks, edge inference, and real-time sensor integration. Certificates will be provided to all attendees.',
+    is_pinned: false,
+    is_public: true,
+    likes_count: 42,
+    comments_count: 2,
+    user_has_liked: false,
+    created_at: hoursAgo(19),
+    updated_at: hoursAgo(19),
+  },
+  {
+    id: 'e3333333-3333-3333-3333-333333333333',
+    society_id: FALLBACK_SOCIETIES[4].id,
+    society: FALLBACK_SOCIETIES[4],
+    author_id: '00000000-0000-0000-0000-000000000001',
+    title: 'Emergency Blood Drive Call — Lahore Teaching Hospitals',
+    content:
+      'BDS UET is organizing its seasonal campus donation camp in collaboration with Sundas & Fatimid Foundations. Stop by Student Center Lawn between 10 AM and 4 PM to donate and save lives.',
+    is_pinned: false,
+    is_public: true,
+    likes_count: 93,
+    comments_count: 7,
+    user_has_liked: false,
+    created_at: hoursAgo(42),
+    updated_at: hoursAgo(42),
+  },
+  {
+    id: 'e4444444-4444-4444-4444-444444444444',
+    society_id: FALLBACK_SOCIETIES[2].id,
+    society: FALLBACK_SOCIETIES[2],
+    author_id: '00000000-0000-0000-0000-000000000001',
+    title: 'Weekly Parliamentary Debate Trials Open for Freshmen',
+    content:
+      'Interested in public speaking, sharp rebuttal, or serious/humorous declamation? Come attend open mock rounds every Wednesday at 3:30 PM near the Old Reading Room.',
+    is_pinned: false,
+    is_public: true,
+    likes_count: 28,
+    comments_count: 1,
+    user_has_liked: false,
+    created_at: hoursAgo(70),
+    updated_at: hoursAgo(70),
+  },
+];
+
+export const FALLBACK_HIRINGS: Hiring[] = [
+  {
+    id: 'a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d',
+    society_id: FALLBACK_SOCIETIES[0].id,
+    society: FALLBACK_SOCIETIES[0],
+    title: 'Annual Executive Recruitment 2026',
+    description:
+      'Join the ACM UET team for technical event management, web & mobile development, competitive programming, and media campaigns.',
+    positions: ['Mobile App Developer', 'UI/UX Designer', 'Event Coordinator', 'Media & Graphics Lead'],
+    deadline: daysFromNow(2, 18),
+    status: 'open',
+    requirements: 'Currently enrolled UET Lahore student in Semester 2 to 8.',
+    selection_method: 'Interview & Test',
+    total_seats: 12,
+    custom_questions: [
+      { id: 'q1', question: 'Why do you want to join ACM UET?', type: 'textarea', required: true },
+      { id: 'q2', question: 'Previous technical or event management experience', type: 'textarea', required: true },
+    ],
+    created_at: hoursAgo(48),
+    updated_at: hoursAgo(48),
+  },
+  {
+    id: 'b2c3d4e5-f6a7-8b9c-0d1e-2f3a4b5c6d7e',
+    society_id: FALLBACK_SOCIETIES[1].id,
+    society: FALLBACK_SOCIETIES[1],
+    title: 'IEEE Media, Robotics & Logistics Wing',
+    description:
+      'Help build national robotics competitions, research workshops, sponsorship outreach, and event film production across campus.',
+    positions: ['Robotics Mentor', 'Video Editor', 'Logistics Lead'],
+    deadline: daysFromNow(9, 18),
+    status: 'open',
+    requirements: 'Strong teamwork mindset and enthusiasm for engineering outreach.',
+    selection_method: 'Portfolio Review & Interview',
+    total_seats: 10,
+    custom_questions: [
+      { id: 'q1', question: 'Which wing interests you most and why?', type: 'textarea', required: true },
+    ],
+    created_at: hoursAgo(72),
+    updated_at: hoursAgo(72),
+  },
+  {
+    id: 'c3d4e5f6-a7b8-9c0d-1e2f-3a4b5c6d7e8f',
+    society_id: FALLBACK_SOCIETIES[4].id,
+    society: FALLBACK_SOCIETIES[4],
+    title: 'Emergency Response Volunteer Corps',
+    description:
+      'Coordinate life-saving donor drives, assist hospital dispatch requests, and manage awareness booths throughout the academic year.',
+    positions: ['Emergency Dispatcher', 'Camp Coordinator', 'Awareness Lead'],
+    deadline: daysFromNow(14, 18),
+    status: 'open',
+    requirements: 'Empathetic, reliable, and available on campus during study sessions.',
+    selection_method: 'Personal Interview',
+    total_seats: 20,
+    custom_questions: [
+      { id: 'q1', question: 'Can you respond to urgent campus blood requests?', type: 'text', required: true },
+    ],
+    created_at: hoursAgo(24),
+    updated_at: hoursAgo(24),
+  },
+];
+
+export const FALLBACK_GROUPS: Group[] = [
+  {
+    id: 'c1111111-1111-1111-1111-111111111111',
+    society_id: FALLBACK_SOCIETIES[0].id,
+    society: FALLBACK_SOCIETIES[0],
+    name: 'ACM Executive Working Committee',
+    description: 'Official internal working group for elected and selected ACM executives.',
+    is_private: true,
+    created_at: hoursAgo(24 * 30),
+    updated_at: hoursAgo(2),
+  },
+  {
+    id: 'c2222222-2222-2222-2222-222222222222',
+    society_id: FALLBACK_SOCIETIES[1].id,
+    society: FALLBACK_SOCIETIES[1],
+    name: 'IEEE RoboTech Planning Desk',
+    description: 'Logistics, arena schematics, and judging schedules for RoboTech Expo.',
+    is_private: true,
+    created_at: hoursAgo(24 * 15),
+    updated_at: hoursAgo(6),
+  },
+];
+
+export const FALLBACK_MESSAGES: Record<string, GroupMessage[]> = {
+  'c1111111-1111-1111-1111-111111111111': [
+    {
+      id: 'sys-1',
+      group_id: 'c1111111-1111-1111-1111-111111111111',
+      sender_id: 'system',
+      content: 'Welcome to the ACM Executive Working Committee room. Preview mode active while backend is unreachable.',
+      created_at: hoursAgo(5),
+    },
+    {
+      id: 'msg-1',
+      group_id: 'c1111111-1111-1111-1111-111111111111',
+      sender_id: 'lead-1',
+      content: 'Main Auditorium booking for UET Hackathon 2026 has been confirmed by DSA! Registration desk layout goes up Thursday.',
+      created_at: hoursAgo(3),
+      sender: {
+        id: 'lead-1',
+        email: 'president.acm@uet.edu.pk',
+        full_name: 'Hamza Ali (President)',
+        roll_number: '2022-CS-45',
+        department: 'Computer Science',
+        semester: 8,
+        is_system_admin: false,
+      },
+    },
+  ],
+};

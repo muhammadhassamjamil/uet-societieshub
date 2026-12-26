@@ -271,7 +271,7 @@ class _SocietiesScreenState extends ConsumerState<SocietiesScreen> {
                                               Container(
                                                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                                 decoration: BoxDecoration(
-                                                  color: AppColors.primaryContainer.withOpacity(0.8),
+                                                  color: AppColors.primaryContainer,
                                                   borderRadius: BorderRadius.circular(6),
                                                 ),
                                                 child: Text(
@@ -300,14 +300,17 @@ class _SocietiesScreenState extends ConsumerState<SocietiesScreen> {
                                     ElevatedButton(
                                       style: ElevatedButton.styleFrom(
                                         backgroundColor: society.isFollowed
-                                            ? Colors.grey.shade300
+                                            ? AppColors.primaryContainer
                                             : AppColors.primary,
                                         foregroundColor: society.isFollowed
-                                            ? AppColors.darkTextPrimary
+                                            ? AppColors.primaryDark
                                             : Colors.white,
-                                        minimumSize: const Size(86, 36),
-                                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                                        minimumSize: const Size(88, 36),
+                                        padding: const EdgeInsets.symmetric(horizontal: 12),
                                         elevation: 0,
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(11),
+                                        ),
                                       ),
                                       onPressed: () {
                                         if (currentUser == null || currentUser.isGuest) {

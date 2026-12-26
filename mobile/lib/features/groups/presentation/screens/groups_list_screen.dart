@@ -74,10 +74,10 @@ class GroupsListScreen extends ConsumerWidget {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        leading: CircleAvatar(
-          backgroundColor: AppColors.primaryLight,
+        leading: const CircleAvatar(
+          backgroundColor: AppColors.primaryContainer,
           radius: 24,
-          child: const Icon(Icons.people_alt, color: AppColors.primary),
+          child: Icon(Icons.people_alt_rounded, color: AppColors.primary),
         ),
         title: Text(
           group.name,

@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -70,7 +71,13 @@ class SupabaseConfig {
       !_activeUrl.contains('demo-uet-societies') &&
       !_activeAnonKey.contains('dummy');
 
-  static bool get isDemoHost => !hasValidCredentials;
+  static bool _backendUnreachable = false;
+  static bool get isBackendUnreachable => _backendUnreachable;
+  static void markBackendUnreachable([bool value = true]) {
+    _backendUnreachable = value;
+  }
+
+  static bool get isDemoHost => !hasValidCredentials || _backendUnreachable;
 
   static SupabaseClient get client {
     if (_dynamicClient != null) return _dynamicClient!;
@@ -101,10 +108,30 @@ class SupabaseConfig {
 
     // Only attempt real Supabase initialization if a live, non-demo host was configured
     if (!isDemoHost) {
+      // Quick DNS check so paused/unreachable projects don't cause 10s hangs across every screen
+      if (!kIsWeb) {
+        try {
+          final uri = Uri.parse(_activeUrl);
+          final lookup = await InternetAddress.lookup(uri.host).timeout(
+            const Duration(seconds: 3),
+          );
+          if (lookup.isEmpty || lookup.first.rawAddress.isEmpty) {
+            _backendUnreachable = true;
+            debugPrint('[SupabaseConfig] Backend host unresolved; using offline local store.');
+            return;
+          }
+          _backendUnreachable = false;
+        } catch (e) {
+          _backendUnreachable = true;
+          debugPrint('[SupabaseConfig] Backend host unreachable ($e); using offline local store.');
+          return;
+        }
+      }
+
       try {
         await Supabase.initialize(
           url: _activeUrl,
-          anonKey: _activeAnonKey,
+          publishableKey: _activeAnonKey,
           authOptions: FlutterAuthClientOptions(
             localStorage: SecureLocalStorage(),
             autoRefreshToken: true,
@@ -139,6 +166,7 @@ class SupabaseConfig {
     final cleanKey = anonKey.trim();
     _activeUrl = cleanUrl;
     _activeAnonKey = cleanKey;
+    _backendUnreachable = false;
 
     await _storage.write(key: _urlStorageKey, value: cleanUrl);
     await _storage.write(key: _anonStorageKey, value: cleanKey);

@@ -96,52 +96,42 @@ export const Modal: React.FC<ModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/80 backdrop-blur-md animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-900/40 backdrop-blur-sm animate-fadeIn"
       role="dialog"
       aria-modal="true"
       aria-labelledby="modal-headline"
     >
-      {/* Clickable backdrop overlay */}
-      <div
-        className="fixed inset-0"
-        aria-hidden="true"
-        onClick={onClose}
-      />
+      <div className="fixed inset-0" aria-hidden="true" onClick={onClose} />
 
-      {/* Modal Dialog Box */}
       <div
         ref={modalRef}
-        className={`relative w-full ${resolvedMaxWidthClass} bg-zinc-950 border border-zinc-800 rounded-3xl shadow-2xl overflow-hidden z-10 flex flex-col max-h-[90vh]`}
+        className={`relative w-full ${resolvedMaxWidthClass} bg-white border border-slate-200 rounded-3xl shadow-2xl shadow-slate-900/15 overflow-hidden z-10 flex flex-col max-h-[90vh]`}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
-        <div className="flex items-start justify-between p-6 border-b border-zinc-800/80 bg-zinc-900/50">
+        <div className="flex items-start justify-between p-5 sm:p-6 border-b border-slate-100 bg-slate-50/70">
           <div className="flex items-center gap-3">
             {icon && (
-              <div className="w-10 h-10 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-2xl bg-emerald-50 border border-emerald-200/70 text-teal-700 flex items-center justify-center shrink-0">
                 {icon}
               </div>
             )}
             <div>
-              <h3 id="modal-headline" className="text-lg font-bold text-white tracking-tight">
+              <h3 id="modal-headline" className="text-base sm:text-lg font-bold text-slate-900 tracking-tight">
                 {title}
               </h3>
-              {sub && (
-                <p className="text-xs text-zinc-400 mt-0.5">{sub}</p>
-              )}
+              {sub && <p className="text-xs text-slate-500 mt-0.5">{sub}</p>}
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800/80 transition cursor-pointer"
+            className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition cursor-pointer"
             aria-label="Close dialog"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Modal Body */}
         <div className="overflow-y-auto">{children}</div>
       </div>
     </div>

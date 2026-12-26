@@ -18,200 +18,257 @@ class EventCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
     final currentUser = ref.watch(currentUserProvider);
 
     final dateMonth = DateFormat('MMM').format(event.startTime).toUpperCase();
     final dateDay = DateFormat('d').format(event.startTime);
-    final timeRange = '${DateFormat('h:mm a').format(event.startTime)} - ${DateFormat('h:mm a').format(event.endTime)}';
+    final timeRange =
+        '${DateFormat('h:mm a').format(event.startTime)} - ${DateFormat('h:mm a').format(event.endTime)}';
 
-    return Card(
+    return Container(
+      width: 292,
       margin: const EdgeInsets.only(right: 14, bottom: 8),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
+      decoration: BoxDecoration(
+        color: AppColors.lightCard,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.lightBorder),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
-      child: SizedBox(
-        width: 300,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Banner Image & Badges
-            ClipRRect(
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-              child: Stack(
-                children: [
-                  event.bannerUrl != null
-                      ? Image.network(
-                          event.bannerUrl!,
-                          height: 130,
-                          width: double.infinity,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => Container(
-                            height: 130,
-                            color: AppColors.primaryContainer,
-                            child: const Center(child: Icon(Icons.event_rounded, size: 36, color: AppColors.primary)),
-                          ),
-                        )
-                      : Container(
-                          height: 130,
-                          color: AppColors.primaryContainer,
-                          child: const Center(child: Icon(Icons.event_rounded, size: 36, color: AppColors.primary)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Banner Image & Badges
+          ClipRRect(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(17)),
+            child: Stack(
+              children: [
+                event.bannerUrl != null
+                    ? Image.network(
+                        event.bannerUrl!,
+                        height: 112,
+                        width: double.infinity,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => _buildBannerPlaceholder(),
+                      )
+                    : _buildBannerPlaceholder(),
+                Positioned(
+                  top: 10,
+                  left: 10,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(10),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.12),
+                          blurRadius: 6,
                         ),
-                  Positioned(
-                    top: 10,
-                    left: 10,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(8),
-                        boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 4)],
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            dateMonth,
-                            style: const TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.primary,
-                            ),
-                          ),
-                          Text(
-                            dateDay,
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.black87,
-                            ),
-                          ),
-                        ],
-                      ),
+                      ],
                     ),
-                  ),
-                  Positioned(
-                    top: 10,
-                    right: 10,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: Colors.black54,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        event.isPublic ? 'PUBLIC' : 'MEMBERS ONLY',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 9,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            // Content Padding
-            Padding(
-              padding: const EdgeInsets.all(14.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Society row
-                  GestureDetector(
-                    onTap: () => context.push('/societies/${event.societyId}'),
-                    child: Row(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        CircleAvatar(
-                          radius: 10,
-                          backgroundColor: AppColors.primaryContainer,
-                          backgroundImage: event.societyLogo != null
-                              ? NetworkImage(event.societyLogo!)
-                              : null,
-                          child: event.societyLogo == null
-                              ? const Icon(Icons.group_work_rounded, size: 12)
-                              : null,
+                        Text(
+                          dateMonth,
+                          style: const TextStyle(
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.primary,
+                            letterSpacing: 0.5,
+                          ),
                         ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            event.societyName,
-                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                            overflow: TextOverflow.ellipsis,
+                        Text(
+                          dateDay,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.lightTextPrimary,
+                            height: 1.05,
                           ),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 8),
-
-                  // Title
-                  Text(
-                    event.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                ),
+                Positioned(
+                  top: 10,
+                  right: 10,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.92),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      event.isPublic ? 'PUBLIC' : 'MEMBERS',
+                      style: const TextStyle(
+                        color: AppColors.primaryDark,
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.3,
+                      ),
+                    ),
                   ),
-                  const SizedBox(height: 6),
+                ),
+              ],
+            ),
+          ),
 
-                  // Venue
-                  Row(
+          // Content Padding
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.all(13),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(Icons.location_on_outlined, size: 14, color: AppColors.lightTextSecondary),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Text(
-                          event.venue,
-                          style: const TextStyle(fontSize: 11, color: AppColors.lightTextSecondary),
-                          overflow: TextOverflow.ellipsis,
+                      // Society row
+                      GestureDetector(
+                        onTap: () => context.push('/societies/${event.societyId}'),
+                        child: Row(
+                          children: [
+                            CircleAvatar(
+                              radius: 10,
+                              backgroundColor: AppColors.primaryContainer,
+                              backgroundImage: event.societyLogo != null
+                                  ? NetworkImage(event.societyLogo!)
+                                  : null,
+                              child: event.societyLogo == null
+                                  ? const Icon(
+                                      Icons.group_work_rounded,
+                                      size: 12,
+                                      color: AppColors.primary,
+                                    )
+                                  : null,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                event.societyName,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.primary,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
                         ),
+                      ),
+                      const SizedBox(height: 6),
+
+                      // Title
+                      Text(
+                        event.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 14,
+                          color: AppColors.lightTextPrimary,
+                          letterSpacing: -0.2,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+
+                      // Venue
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.location_on_outlined,
+                            size: 13.5,
+                            color: AppColors.lightTextMuted,
+                          ),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              event.venue,
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                color: AppColors.lightTextSecondary,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 3),
+
+                      // Time
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.access_time_rounded,
+                            size: 13.5,
+                            color: AppColors.lightTextMuted,
+                          ),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              timeRange,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                color: AppColors.lightTextSecondary,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
-                  const SizedBox(height: 4),
 
-                  // Time
-                  Row(
-                    children: [
-                      const Icon(Icons.access_time_rounded, size: 14, color: AppColors.lightTextSecondary),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Text(
-                          timeRange,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 11, color: AppColors.lightTextSecondary),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-
-                  // Actions: Interested (FR-17) & Register
+                  // Actions: Interested & Register
                   Row(
                     children: [
                       Expanded(
                         child: OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
-                            backgroundColor: event.isInterested ? AppColors.primaryContainer : null,
-                            foregroundColor: event.isInterested ? AppColors.primaryDark : null,
+                            backgroundColor: event.isInterested
+                                ? AppColors.primaryContainer
+                                : AppColors.lightSurfaceMuted,
+                            foregroundColor: event.isInterested
+                                ? AppColors.primaryDark
+                                : AppColors.lightTextPrimary,
                             side: BorderSide(
-                              color: event.isInterested ? AppColors.primary : AppColors.lightBorder,
+                              color: event.isInterested
+                                  ? AppColors.primary.withValues(alpha: 0.45)
+                                  : AppColors.lightBorder,
                             ),
                             minimumSize: const Size(0, 36),
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(11),
+                            ),
                           ),
                           icon: Icon(
-                            event.isInterested ? Icons.star_rounded : Icons.star_border_rounded,
-                            size: 16,
-                            color: event.isInterested ? Colors.amber.shade800 : null,
+                            event.isInterested
+                                ? Icons.check_circle_rounded
+                                : Icons.star_outline_rounded,
+                            size: 15,
+                            color: event.isInterested
+                                ? AppColors.primary
+                                : AppColors.lightTextMuted,
                           ),
                           label: Text(
                             event.isInterested
                                 ? 'Going (${event.interestedCount})'
                                 : 'Interested (${event.interestedCount})',
-                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                           onPressed: () {
                             if (currentUser == null || currentUser.isGuest) {
@@ -226,14 +283,29 @@ class EventCard extends ConsumerWidget {
                       ),
                       if (event.registrationLink != null) ...[
                         const SizedBox(width: 8),
-                        IconButton(
-                          icon: const Icon(Icons.open_in_new_rounded, size: 18, color: AppColors.primary),
-                          tooltip: 'Open Registration Link',
-                          onPressed: () {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('Registration portal: ${event.registrationLink}')),
-                            );
-                          },
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: AppColors.primaryContainer,
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                          child: IconButton(
+                            padding: EdgeInsets.zero,
+                            icon: const Icon(
+                              Icons.open_in_new_rounded,
+                              size: 17,
+                              color: AppColors.primary,
+                            ),
+                            tooltip: 'Open Registration Link',
+                            onPressed: () {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('Registration portal: ${event.registrationLink}'),
+                                ),
+                              );
+                            },
+                          ),
                         ),
                       ],
                     ],
@@ -241,7 +313,35 @@ class EventCard extends ConsumerWidget {
                 ],
               ),
             ),
-          ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBannerPlaceholder() {
+    return Container(
+      height: 112,
+      width: double.infinity,
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [Color(0xFFD7F2EC), Color(0xFFECFDF5)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.75),
+            shape: BoxShape.circle,
+          ),
+          child: const Icon(
+            Icons.event_available_rounded,
+            size: 30,
+            color: AppColors.primary,
+          ),
         ),
       ),
     );

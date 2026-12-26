@@ -16,7 +16,7 @@ export const StatCounter: React.FC<StatCounterProps> = ({
   value,
   label,
   suffix = '',
-  duration = 1000,
+  duration = 900,
   icon,
 }) => {
   const targetNumber = end ?? target ?? value ?? 0;
@@ -24,13 +24,10 @@ export const StatCounter: React.FC<StatCounterProps> = ({
 
   useEffect(() => {
     let startTimestamp: number | null = null;
-    const startValue = 0;
-
     const step = (timestamp: number) => {
       if (!startTimestamp) startTimestamp = timestamp;
       const progress = Math.min((timestamp - startTimestamp) / duration, 1);
-      // Ease out quad
-      const current = Math.floor(startValue + (targetNumber - startValue) * (1 - (1 - progress) * (1 - progress)));
+      const current = Math.floor(targetNumber * (1 - (1 - progress) * (1 - progress)));
       setCount(current);
 
       if (progress < 1) {
@@ -44,18 +41,18 @@ export const StatCounter: React.FC<StatCounterProps> = ({
   }, [targetNumber, duration]);
 
   return (
-    <div className="flex items-center gap-3.5 p-4 rounded-2xl bg-zinc-900/60 border border-zinc-800/80 shadow-lg">
+    <div className="flex items-center gap-3 p-3.5 sm:p-4 rounded-2xl bg-white/95 border border-slate-200/80 shadow-sm">
       {icon && (
-        <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+        <div className="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200/70 text-teal-700 flex items-center justify-center shrink-0">
           {icon}
         </div>
       )}
-      <div>
-        <div className="text-xl sm:text-2xl font-extrabold font-mono text-white tracking-tight">
+      <div className="min-w-0">
+        <div className="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight leading-none">
           {count}
           {suffix}
         </div>
-        <div className="text-xs text-zinc-400 font-medium">{label}</div>
+        <div className="text-[11px] text-slate-500 font-medium mt-1 truncate">{label}</div>
       </div>
     </div>
   );

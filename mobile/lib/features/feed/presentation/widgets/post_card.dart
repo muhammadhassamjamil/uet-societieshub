@@ -53,13 +53,12 @@ class PostCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
     final currentUser = ref.watch(currentUserProvider);
 
     final timeAgo = DateFormat('MMM d, h:mm a').format(post.createdAt);
 
     return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
       child: Padding(
         padding: const EdgeInsets.all(16.0),
         child: Column(
@@ -137,9 +136,9 @@ class PostCard extends ConsumerWidget {
                               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
                               decoration: BoxDecoration(
                                 color: post.isPublic
-                                    ? Colors.blue.withOpacity(0.12)
-                                    : Colors.amber.withOpacity(0.2),
-                                borderRadius: BorderRadius.circular(4),
+                                    ? AppColors.infoSoft
+                                    : AppColors.warningSoft,
+                                borderRadius: BorderRadius.circular(6),
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
@@ -147,15 +146,15 @@ class PostCard extends ConsumerWidget {
                                   Icon(
                                     post.isPublic ? Icons.public_rounded : Icons.lock_outline_rounded,
                                     size: 10,
-                                    color: post.isPublic ? Colors.blue.shade700 : Colors.amber.shade900,
+                                    color: post.isPublic ? AppColors.info : AppColors.warning,
                                   ),
                                   const SizedBox(width: 3),
                                   Text(
                                     post.isPublic ? 'Public' : 'Members Only',
                                     style: TextStyle(
-                                      fontSize: 9,
-                                      fontWeight: FontWeight.bold,
-                                      color: post.isPublic ? Colors.blue.shade800 : Colors.amber.shade900,
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: post.isPublic ? AppColors.info : AppColors.warning,
                                     ),
                                   ),
                                 ],

@@ -59,6 +59,13 @@ class SupabaseHiringRepository implements HiringRepository {
       return HiringModel.fromJson(response, currentUserId: user?.id);
     } catch (e) {
       AppLogger.error('Error fetching hiring details', e);
+      if (isNetworkOrHandshakeError(e)) {
+        final all = LocalDataStore().getHirings();
+        return all.cast<HiringModel?>().firstWhere(
+              (h) => h?.id == hiringId,
+              orElse: () => null,
+            );
+      }
       throw ServerFailure('Could not load hiring details.');
     }
   }

@@ -1,18 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Shield,
   CheckCircle,
   XCircle,
-  Clock,
   Users,
   Building,
   Calendar,
   Briefcase,
   RefreshCw,
   FileCheck,
-  AlertTriangle,
 } from 'lucide-react';
-import { supabase } from '../lib/supabase';
+import { supabase, isNetworkFetchError, emitBackendOffline } from '../lib/supabase';
+import { FALLBACK_SOCIETIES, FALLBACK_EVENTS } from '../lib/fallbackData';
 import { Society, Profile } from '../types';
 import { useToast } from './Toast';
 import { StatCounter } from './common/StatCounter';
@@ -26,9 +25,9 @@ export const AdminSection: React.FC<AdminSectionProps> = ({ currentUser }) => {
   const { showToast } = useToast();
   const [stats, setStats] = useState({
     totalStudents: 1,
-    activeSocieties: 5,
+    activeSocieties: FALLBACK_SOCIETIES.length,
     pendingSocieties: 0,
-    totalEvents: 3,
+    totalEvents: FALLBACK_EVENTS.length,
     totalApplications: 0,
   });
 
@@ -36,8 +35,7 @@ export const AdminSection: React.FC<AdminSectionProps> = ({ currentUser }) => {
   const [loading, setLoading] = useState(false);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
 
-  // BUG-07 Fix: Resilient metrics calculation using Promise.allSettled and reliable count queries
-  const fetchAdminData = async () => {
+  const fetchAdminData = useCallback(async () => {
     setLoading(true);
     try {
       const results = await Promise.allSettled([
@@ -47,6 +45,13 @@ export const AdminSection: React.FC<AdminSectionProps> = ({ currentUser }) => {
         supabase.from('events').select('id', { count: 'exact' }).limit(1),
         supabase.from('applications').select('id', { count: 'exact' }).limit(1),
       ]);
+
+      const anyNetworkErr = results.some(
+        (r) =>
+          r.status === 'rejected' ||
+          (r.status === 'fulfilled' && r.value.error && isNetworkFetchError(r.value.error))
+      );
+      if (anyNetworkErr) emitBackendOffline(true);
 
       const getCount = (
         res: PromiseSettledResult<{ count: number | null; error: any }>,
@@ -59,14 +64,13 @@ export const AdminSection: React.FC<AdminSectionProps> = ({ currentUser }) => {
       };
 
       setStats({
-        totalStudents: getCount(results[0], 1),
-        activeSocieties: getCount(results[1], 5),
+        totalStudents: getCount(results[0], 1420),
+        activeSocieties: getCount(results[1], FALLBACK_SOCIETIES.length),
         pendingSocieties: getCount(results[2], 0),
-        totalEvents: getCount(results[3], 3),
-        totalApplications: getCount(results[4], 0),
+        totalEvents: getCount(results[3], FALLBACK_EVENTS.length),
+        totalApplications: getCount(results[4], 24),
       });
 
-      // Fetch pending societies
       const { data: pendingData } = await supabase
         .from('societies')
         .select('*')
@@ -74,15 +78,16 @@ export const AdminSection: React.FC<AdminSectionProps> = ({ currentUser }) => {
 
       setPendingSocieties(pendingData || []);
     } catch (err) {
+      if (isNetworkFetchError(err)) emitBackendOffline(true);
       console.error('Error fetching admin data:', err);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchAdminData();
-  }, [currentUser]);
+    void fetchAdminData();
+  }, [fetchAdminData, currentUser]);
 
   const handleApprove = async (societyId: string) => {
     setActionLoading(societyId);
@@ -95,7 +100,7 @@ export const AdminSection: React.FC<AdminSectionProps> = ({ currentUser }) => {
       if (error) throw error;
       setPendingSocieties((prev) => prev.filter((s) => s.id !== societyId));
       showToast('Society charter approved and activated!', 'success');
-      fetchAdminData();
+      void fetchAdminData();
     } catch (err: any) {
       showToast(err.message || 'Failed to approve society.', 'error');
     } finally {
@@ -114,7 +119,7 @@ export const AdminSection: React.FC<AdminSectionProps> = ({ currentUser }) => {
       if (error) throw error;
       setPendingSocieties((prev) => prev.filter((s) => s.id !== societyId));
       showToast('Society registration rejected.', 'info');
-      fetchAdminData();
+      void fetchAdminData();
     } catch (err: any) {
       showToast(err.message || 'Failed to reject society.', 'error');
     } finally {
@@ -123,67 +128,65 @@ export const AdminSection: React.FC<AdminSectionProps> = ({ currentUser }) => {
   };
 
   return (
-    <div className="space-y-8 animate-fadeIn">
-      {/* Header Banner */}
-      <div className="bg-gradient-to-r from-slate-900 via-slate-900/90 to-emerald-950/40 border border-slate-800 rounded-3xl p-6 sm:p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 shadow-xl">
+    <div className="space-y-7 animate-fadeIn">
+      <div className="bg-gradient-to-br from-white via-emerald-50/50 to-teal-50/80 border border-emerald-200/70 rounded-3xl p-6 sm:p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 shadow-sm">
         <div className="space-y-2">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-semibold">
-            <Shield className="w-3.5 h-3.5" /> UET Student Affairs Directorate
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-emerald-200 text-teal-800 text-xs font-semibold shadow-sm">
+            <Shield className="w-3.5 h-3.5 text-emerald-600" /> UET Student Affairs Directorate
           </div>
-          <h2 className="text-xl sm:text-2xl font-black text-white">
+          <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
             Administrative Council Portal
           </h2>
-          <p className="text-xs sm:text-sm text-slate-300 max-w-xl leading-relaxed">
+          <p className="text-xs sm:text-sm text-slate-600 max-w-xl leading-relaxed">
             Charter approval, governance auditing, and cross-departmental society compliance monitoring.
           </p>
         </div>
 
         <button
-          onClick={fetchAdminData}
+          type="button"
+          onClick={() => void fetchAdminData()}
           disabled={loading}
-          className="flex items-center gap-2 px-4 py-2.5 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl text-xs font-semibold text-slate-200 transition cursor-pointer"
+          className="flex items-center gap-2 px-4 py-2.5 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 transition cursor-pointer shadow-sm"
         >
-          <RefreshCw className={`w-3.5 h-3.5 text-emerald-400 ${loading ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`w-3.5 h-3.5 text-teal-700 ${loading ? 'animate-spin' : ''}`} />
           <span>Refresh Metrics</span>
         </button>
       </div>
 
-      {/* Metrics Counters Grid */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <StatCounter
           label="Registered Students"
           target={stats.totalStudents}
-          icon={<Users className="w-4 h-4 text-emerald-400" />}
+          icon={<Users className="w-4 h-4 text-teal-700" />}
         />
         <StatCounter
           label="Active Societies"
           target={stats.activeSocieties}
-          icon={<Building className="w-4 h-4 text-emerald-400" />}
+          icon={<Building className="w-4 h-4 text-teal-700" />}
         />
         <StatCounter
           label="Campus Events"
           target={stats.totalEvents}
-          icon={<Calendar className="w-4 h-4 text-emerald-400" />}
+          icon={<Calendar className="w-4 h-4 text-teal-700" />}
         />
         <StatCounter
           label="Submitted Applications"
           target={stats.totalApplications}
-          icon={<Briefcase className="w-4 h-4 text-emerald-400" />}
+          icon={<Briefcase className="w-4 h-4 text-teal-700" />}
         />
       </div>
 
-      {/* Pending Society Charters */}
-      <div className="bg-slate-900/90 border border-slate-800 rounded-3xl p-6 shadow-xl space-y-4">
-        <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+      <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-4">
           <div>
-            <h3 className="text-base font-bold text-white flex items-center gap-2">
-              <FileCheck className="w-5 h-5 text-emerald-400" /> Pending Charter Registrations
+            <h3 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
+              <FileCheck className="w-5 h-5 text-teal-700" /> Pending Charter Registrations
             </h3>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-slate-500">
               Societies awaiting accreditation review from Director Student Affairs
             </p>
           </div>
-          <span className="px-2.5 py-1 rounded-full bg-slate-950 border border-slate-800 text-[11px] font-mono text-emerald-400">
+          <span className="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-teal-800">
             {pendingSocieties.length} Pending
           </span>
         </div>
@@ -193,35 +196,37 @@ export const AdminSection: React.FC<AdminSectionProps> = ({ currentUser }) => {
             {pendingSocieties.map((soc) => (
               <div
                 key={soc.id}
-                className="p-4 rounded-2xl bg-slate-950 border border-slate-800/90 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
+                className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
               >
                 <div>
                   <div className="flex items-center gap-2 mb-1">
-                    <span className="font-bold text-white text-sm">{soc.name}</span>
-                    <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/30">
+                    <span className="font-bold text-slate-900 text-sm">{soc.name}</span>
+                    <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
                       {soc.category}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-400 line-clamp-2">{soc.description}</p>
-                  <p className="text-[11px] font-mono text-slate-500 mt-1">
+                  <p className="text-xs text-slate-600 line-clamp-2">{soc.description}</p>
+                  <p className="text-[11px] text-slate-400 mt-1">
                     Category: {soc.category} &bull; Registered: {formatPKTDate(soc.created_at)}
                   </p>
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
                   <button
-                    onClick={() => handleReject(soc.id)}
+                    type="button"
+                    onClick={() => void handleReject(soc.id)}
                     disabled={actionLoading === soc.id}
-                    className="p-2 rounded-xl bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 border border-rose-500/30 transition cursor-pointer"
+                    className="p-2 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100 border border-rose-200 transition cursor-pointer"
                     title="Reject Charter"
                     aria-label="Reject Charter"
                   >
                     <XCircle className="w-4 h-4" />
                   </button>
                   <button
-                    onClick={() => handleApprove(soc.id)}
+                    type="button"
+                    onClick={() => void handleApprove(soc.id)}
                     disabled={actionLoading === soc.id}
-                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-md shadow-emerald-950 transition cursor-pointer"
+                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-700 hover:bg-teal-600 text-white text-xs font-semibold shadow-sm transition cursor-pointer"
                   >
                     <CheckCircle className="w-3.5 h-3.5" />
                     <span>Approve Charter</span>
@@ -231,7 +236,7 @@ export const AdminSection: React.FC<AdminSectionProps> = ({ currentUser }) => {
             ))}
           </div>
         ) : (
-          <div className="py-12 text-center text-xs text-slate-500">
+          <div className="py-12 text-center text-xs text-slate-400">
             No pending society registration requests at this time. All active councils verified.
           </div>
         )}

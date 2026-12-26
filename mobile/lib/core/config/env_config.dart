@@ -4,12 +4,12 @@
 class EnvConfig {
   static const String supabaseUrl = String.fromEnvironment(
     'SUPABASE_URL',
-    defaultValue: 'https://efbccttyfinvmypadctj.supabase.co',
+    defaultValue: 'https://bzakcrymazlkyoiphebc.supabase.co',
   );
 
   static const String supabaseAnonKey = String.fromEnvironment(
     'SUPABASE_ANON_KEY',
-    defaultValue: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVmYmNjdHR5Zmludm15cGFkY3RqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQwMzY5MTksImV4cCI6MjEwOTYxMjkxOX0.Eh11Nsilns68cOCZVc1kgX6PtUXIzOuqjpFWjprbdSw',
+    defaultValue: 'sb_publishable_fhLFQHQoSDN6adMEGg77Lg_a7Aj6fOk',
   );
 
   static const String appName = 'UET Societies Hub';

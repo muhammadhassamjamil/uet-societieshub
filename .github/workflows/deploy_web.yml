@@ -2,7 +2,7 @@ name: Deploy Web to GitHub Pages
 
 on:
   push:
-    branches: [ master ]
+    branches: [ main, master ]
     paths:
       - 'web/**'
       - '.github/workflows/deploy_web.yml'

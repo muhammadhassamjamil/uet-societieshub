@@ -20,7 +20,7 @@ class SupabaseFeedRepository implements FeedRepository {
     try {
       final user = _client.auth.currentUser;
       if (user == null) {
-        return getPublicFeed();
+        return await getPublicFeed();
       }
 
       // 1. Get followed society IDs
@@ -35,7 +35,7 @@ class SupabaseFeedRepository implements FeedRepository {
 
       if (followedIds.isEmpty) {
         // Fallback to general feed if user hasn't followed any society yet
-        return getPublicFeed();
+        return await getPublicFeed();
       }
 
       // 2. Fetch posts from followed societies (Newest first, pinned on top)
@@ -224,6 +224,9 @@ class SupabaseFeedRepository implements FeedRepository {
           .toList();
     } catch (e) {
       AppLogger.error('Error fetching comments', e);
+      if (isNetworkOrHandshakeError(e)) {
+        return LocalDataStore().getComments(postId);
+      }
       throw ServerFailure('Could not load comments.');
     }
   }
@@ -344,8 +347,6 @@ class SupabaseFeedRepository implements FeedRepository {
       }
 
       // 3. Randomized path
-      final user = _client.auth.currentUser;
-      final userId = user?.id ?? 'guest';
       final ext = fileName.split('.').last.toLowerCase();
       final randomToken = Random().nextInt(9999999).toString().padLeft(7, '0');
       final path = '$societyId/${DateTime.now().millisecondsSinceEpoch}_$randomToken.$ext';

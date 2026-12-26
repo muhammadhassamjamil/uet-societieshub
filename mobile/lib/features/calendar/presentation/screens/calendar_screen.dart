@@ -73,7 +73,7 @@ final calendarItemsProvider = Provider.autoDispose<AsyncValue<List<CalendarItem>
       items.add(CalendarItem(
         id: h.id,
         title: '${h.title} (Deadline)',
-        societyName: h.societyName ?? 'UET Society',
+        societyName: h.societyName,
         date: h.deadline,
         isEvent: false,
         subtitle: '${h.daysLeft} days remaining • ${h.positions.join(", ")}',
@@ -193,13 +193,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   }
 
   Widget _buildCalendarItemCard(BuildContext context, CalendarItem item) {
-    final isUpcoming = item.date.isAfter(DateTime.now());
-
     return Card(
-      elevation: 1,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      margin: EdgeInsets.zero,
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(18),
         onTap: () {
           if (item.isEvent) {
             _showEventDetailsSheet(context, item.originalObject as EventModel);
@@ -219,11 +216,13 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 decoration: BoxDecoration(
                   color: item.isEvent
-                      ? AppColors.primaryLight.withOpacity(0.5)
-                      : AppColors.warning.withOpacity(0.12),
-                  borderRadius: BorderRadius.circular(8),
+                      ? AppColors.primaryContainer
+                      : AppColors.warningSoft,
+                  borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: item.isEvent ? AppColors.primary : AppColors.warning,
+                    color: item.isEvent
+                        ? AppColors.primary.withValues(alpha: 0.3)
+                        : AppColors.warning.withValues(alpha: 0.4),
                   ),
                 ),
                 child: Column(
@@ -325,7 +324,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             ),
             const SizedBox(height: 6),
             Text(
-              'Organized by: ${event.societyName ?? "UET Society"}',
+              'Organized by: ${event.societyName}',
               style: const TextStyle(fontSize: 13, color: AppColors.primary, fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 12),

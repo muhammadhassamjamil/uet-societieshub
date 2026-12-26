@@ -14,7 +14,6 @@ import {
   RotateCw,
   ArrowLeft,
   CheckCircle2,
-  ExternalLink,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { StudentCardScannerModal } from './StudentCardScannerModal';
@@ -47,7 +46,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [scannerOpen, setScannerOpen] = useState(false);
 
-  // OTP Verification States
   const [otpCode, setOtpCode] = useState('');
   const [pendingVerificationEmail, setPendingVerificationEmail] = useState('');
   const [pendingPassword, setPendingPassword] = useState('');
@@ -61,7 +59,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   }, [isOpen, initialMode]);
 
-  // Countdown timer for OTP resend
   useEffect(() => {
     if (resendCountdown <= 0) return;
     const timer = setInterval(() => {
@@ -84,12 +81,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       });
 
       if (error) {
-        // Detect if email is not confirmed
         if (
           error.message?.toLowerCase().includes('email not confirmed') ||
           error.message?.toLowerCase().includes('not verified')
         ) {
-          // Trigger OTP generation and dispatch confirmation email
           const { data: otpRes } = await supabase.rpc('request_email_verification_otp', {
             p_email: cleanEmail,
           });
@@ -101,17 +96,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               email: cleanEmail,
               options: { emailRedirectTo: redirectUrl },
             });
-          } catch (_) {}
+          } catch {
+            // Ignore optional resend failure
+          }
 
           setPendingVerificationEmail(cleanEmail);
           setPendingPassword(password);
-          if (otpRes?.otp_code) {
-            setCampusOtpPreview(otpRes.otp_code);
-          }
+          if (otpRes?.otp_code) setCampusOtpPreview(otpRes.otp_code);
           setMode('verify_otp');
           setResendCountdown(60);
           setErrorMsg(
-            'Your account is not verified yet. We have sent a confirmation link to your email, or you can activate instantly using the 6-digit code below.'
+            'Your account is not verified yet. We sent a confirmation link to your email, or you can activate using the 6-digit code below.'
           );
           return;
         }
@@ -155,13 +150,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     const cleanEmail = email.trim().toLowerCase();
     const isValidDomain = cleanEmail.endsWith('@uet.edu.pk') || cleanEmail.endsWith('@student.uet.edu.pk');
     if (!isValidDomain) {
-      setErrorMsg('Please use an official UET student email address (ending with @uet.edu.pk or @student.uet.edu.pk)');
+      setErrorMsg('Please use an official UET student email address (@uet.edu.pk or @student.uet.edu.pk)');
       setLoading(false);
       return;
     }
 
     try {
-      // 1. Register student in DB (stores metadata & generates 6-digit OTP in public.student_email_verifications)
       const { data: regData, error: regErr } = await supabase.rpc('register_student_account', {
         p_email: cleanEmail,
         p_password: password,
@@ -180,7 +174,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         throw regErr;
       }
 
-      // Try optional outbound confirmation email via Supabase GoTrue resend
       try {
         const redirectUrl = window.location.origin + window.location.pathname;
         await supabase.auth.resend({
@@ -192,18 +185,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         console.warn('Mail dispatch note:', mailErr);
       }
 
-      // STRICT VERIFICATION: DO NOT LOG IN YET.
-      // Transition immediately to the verification step
       setPendingVerificationEmail(cleanEmail);
       setPendingPassword(password);
-      if (regData?.otp_code) {
-        setCampusOtpPreview(regData.otp_code);
-      }
+      if (regData?.otp_code) setCampusOtpPreview(regData.otp_code);
       setOtpCode('');
       setResendCountdown(60);
       setMode('verify_otp');
 
-      showToast('Registration initiated! Enter your 6-digit verification code below to activate your account.', 'info');
+      showToast('Registration initiated! Enter your 6-digit verification code below.', 'info');
     } catch (err: any) {
       console.error('Sign up error:', err);
       setErrorMsg(err.message || 'Failed to create student account.');
@@ -223,15 +212,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setErrorMsg(null);
 
     try {
-      // 1. Verify OTP and confirm user in auth.users
-      const { data: vData, error: vErr } = await supabase.rpc('verify_student_email_otp', {
+      const { error: vErr } = await supabase.rpc('verify_student_email_otp', {
         p_email: pendingVerificationEmail,
         p_otp: activeCode,
       });
 
       if (vErr) throw vErr;
 
-      // 2. Now that user is confirmed, sign in to establish real authenticated JWT session
       if (pendingPassword) {
         const { data: loginData, error: loginErr } = await supabase.auth.signInWithPassword({
           email: pendingVerificationEmail,
@@ -239,7 +226,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         });
 
         if (!loginErr && loginData?.user) {
-          // Retrieve verified student profile
           const { data: profileData } = await supabase
             .from('profiles')
             .select('*')
@@ -263,8 +249,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         }
       }
 
-      // If pendingPassword was not in memory or signInWithPassword needs manual password,
-      // OTP verification already succeeded! Guide student smoothly to Sign In.
       showToast('Email verified successfully! Please enter your password to sign in.', 'success');
       setEmail(pendingVerificationEmail);
       setPassword('');
@@ -283,17 +267,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setErrorMsg(null);
     try {
       const redirectUrl = window.location.origin + window.location.pathname;
-
-      // 1. Generate fresh 6-digit OTP in database
       const { data, error } = await supabase.rpc('request_email_verification_otp', {
         p_email: pendingVerificationEmail,
       });
       if (error) throw error;
-      if (data?.otp_code) {
-        setCampusOtpPreview(data.otp_code);
-      }
+      if (data?.otp_code) setCampusOtpPreview(data.otp_code);
 
-      // 2. Trigger outbound confirmation email via Supabase
       try {
         await supabase.auth.resend({
           type: 'signup',
@@ -331,15 +310,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   return (
     <>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-fadeIn">
-        <div className="bg-slate-900 border border-slate-700/80 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden flex flex-col">
-          {/* Header */}
-          <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800 bg-slate-950/40">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-sm">
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm animate-fadeIn">
+        <div className="bg-white border border-slate-200 rounded-3xl w-full max-w-md shadow-2xl shadow-slate-900/15 overflow-hidden flex flex-col">
+          <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50/70">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-emerald-100 text-teal-800 flex items-center justify-center font-extrabold text-xs">
                 UET
               </div>
-              <h3 className="font-bold text-white text-base">
+              <h3 className="font-extrabold text-slate-900 text-sm sm:text-base">
                 {mode === 'verify_otp'
                   ? 'Verify Institutional Email'
                   : mode === 'signin'
@@ -348,35 +326,35 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </h3>
             </div>
             <button
+              type="button"
               onClick={onClose}
-              className="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition"
+              className="text-slate-400 hover:text-slate-700 p-1.5 rounded-lg hover:bg-slate-200/60 transition cursor-pointer"
+              aria-label="Close authentication modal"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
 
           <div className="p-6 space-y-4">
-            {/* Error Message */}
             {errorMsg && (
-              <div className="flex items-center gap-2 p-3 bg-red-950/40 border border-red-500/40 text-red-300 text-xs rounded-xl">
-                <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
+              <div className="flex items-start gap-2 p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl">
+                <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 mt-0.5" />
                 <span>{errorMsg}</span>
               </div>
             )}
 
-            {/* Mode Selector Tabs (only shown on signin/signup, hidden during verification) */}
             {mode !== 'verify_otp' && (
-              <div className="grid grid-cols-2 p-1 bg-slate-950 rounded-xl border border-slate-800 text-xs font-semibold">
+              <div className="grid grid-cols-2 p-1 bg-slate-100 rounded-xl border border-slate-200/80 text-xs font-bold">
                 <button
                   type="button"
                   onClick={() => {
                     setMode('signin');
                     setErrorMsg(null);
                   }}
-                  className={`py-2 rounded-lg transition ${
+                  className={`py-2 rounded-lg transition cursor-pointer ${
                     mode === 'signin'
-                      ? 'bg-slate-800 text-white shadow-sm'
-                      : 'text-slate-400 hover:text-white'
+                      ? 'bg-white text-teal-800 shadow-sm'
+                      : 'text-slate-500 hover:text-slate-800'
                   }`}
                 >
                   Sign In
@@ -387,10 +365,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     setMode('signup');
                     setErrorMsg(null);
                   }}
-                  className={`py-2 rounded-lg transition ${
+                  className={`py-2 rounded-lg transition cursor-pointer ${
                     mode === 'signup'
-                      ? 'bg-slate-800 text-white shadow-sm'
-                      : 'text-slate-400 hover:text-white'
+                      ? 'bg-white text-teal-800 shadow-sm'
+                      : 'text-slate-500 hover:text-slate-800'
                   }`}
                 >
                   Student Sign Up
@@ -398,62 +376,61 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </div>
             )}
 
-            {/* Forms */}
             {mode === 'verify_otp' ? (
-              <form onSubmit={(e) => { e.preventDefault(); handleVerifyOtp(); }} className="space-y-4">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleVerifyOtp();
+                }}
+                className="space-y-4"
+              >
                 <div className="text-center space-y-2">
-                  <div className="w-12 h-12 bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 rounded-full flex items-center justify-center mx-auto mb-1">
+                  <div className="w-12 h-12 bg-emerald-50 border border-emerald-200 text-teal-700 rounded-full flex items-center justify-center mx-auto mb-1">
                     <ShieldCheck className="w-6 h-6" />
                   </div>
-                  <h4 className="text-sm font-semibold text-white">Choose Your Verification Method</h4>
-                  <div className="bg-slate-950 border border-slate-800 rounded-xl p-3 text-left space-y-1.5 text-xs text-slate-300">
+                  <h4 className="text-sm font-bold text-slate-900">Choose Your Verification Method</h4>
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-left space-y-1.5 text-xs text-slate-600">
                     <div className="flex items-start gap-2">
-                      <span className="font-bold text-emerald-400">1.</span>
+                      <span className="font-bold text-teal-700">1.</span>
                       <span>
-                        <strong>Via Email Link:</strong> Check your inbox for{' '}
-                        <span className="text-emerald-400 font-mono">{pendingVerificationEmail}</span> and click{' '}
-                        <span className="text-white font-medium">"Confirm your mail"</span> (also check Spam/Junk).
+                        <strong>Via Email Link:</strong> Check{' '}
+                        <span className="text-teal-700 font-mono font-semibold">{pendingVerificationEmail}</span> and click confirm.
                       </span>
                     </div>
                     <div className="flex items-start gap-2">
-                      <span className="font-bold text-emerald-400">2.</span>
+                      <span className="font-bold text-teal-700">2.</span>
                       <span>
-                        <strong>Instant Activation:</strong> Use the 6-digit institutional code below to activate immediately without waiting for mail delivery.
+                        <strong>Instant Activation:</strong> Enter the 6-digit code below.
                       </span>
                     </div>
                   </div>
                 </div>
 
-                {/* Campus Verification Instant Assistant */}
                 {campusOtpPreview && (
-                  <div className="p-3 bg-emerald-950/40 border border-emerald-500/50 rounded-xl flex items-center justify-between">
+                  <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between">
                     <div>
-                      <div className="text-[10px] uppercase font-bold text-emerald-400 tracking-wider flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                      <div className="text-[10px] uppercase font-bold text-teal-700 tracking-wider">
                         Institutional Activation Code
                       </div>
-                      <div className="text-2xl font-mono font-bold text-white tracking-widest mt-0.5">
+                      <div className="text-2xl font-mono font-extrabold text-slate-900 tracking-widest mt-0.5">
                         {campusOtpPreview}
-                      </div>
-                      <div className="text-[10px] text-slate-400">
-                        Valid for 30 minutes • Instant access
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={() => {
                         setOtpCode(campusOtpPreview);
-                        handleVerifyOtp(campusOtpPreview);
+                        void handleVerifyOtp(campusOtpPreview);
                       }}
-                      className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-lg transition shadow-md shadow-emerald-950"
+                      className="px-3 py-1.5 bg-teal-700 hover:bg-teal-600 text-white text-xs font-semibold rounded-lg transition cursor-pointer"
                     >
-                      Autofill & Verify
+                      Autofill &amp; Verify
                     </button>
                   </div>
                 )}
 
                 <div>
-                  <label className="text-xs font-medium text-slate-300 mb-1.5 block">
+                  <label className="text-xs font-semibold text-slate-700 mb-1.5 block">
                     6-Digit Verification Code
                   </label>
                   <input
@@ -464,14 +441,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     placeholder="123456"
                     value={otpCode}
                     onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-center text-xl text-white tracking-[0.5em] font-mono placeholder-slate-600 focus:outline-none focus:border-emerald-500"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-center text-xl text-slate-900 tracking-[0.5em] font-mono placeholder-slate-400 focus:outline-none focus:border-teal-600"
                   />
                 </div>
 
                 <button
                   type="submit"
                   disabled={loading || otpCode.length !== 6}
-                  className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold rounded-xl transition flex items-center justify-center gap-2 shadow-lg shadow-emerald-900/30"
+                  className="w-full py-2.5 bg-teal-700 hover:bg-teal-600 disabled:opacity-50 text-white text-xs font-semibold rounded-xl transition flex items-center justify-center gap-2 shadow-sm cursor-pointer"
                 >
                   <CheckCircle2 className="w-4 h-4" /> {loading ? 'Activating Account...' : 'Verify & Activate Account'}
                 </button>
@@ -483,59 +460,59 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       setMode('signin');
                       setErrorMsg(null);
                     }}
-                    className="text-slate-400 hover:text-white flex items-center gap-1 transition"
+                    className="text-slate-500 hover:text-slate-900 flex items-center gap-1 transition cursor-pointer"
                   >
                     <ArrowLeft className="w-3.5 h-3.5" /> Back to Sign In
                   </button>
 
                   <button
                     type="button"
-                    onClick={handleResendOtp}
+                    onClick={() => void handleResendOtp()}
                     disabled={resendCountdown > 0 || loading}
-                    className="text-emerald-400 hover:text-emerald-300 disabled:text-slate-600 flex items-center gap-1 transition font-medium"
+                    className="text-teal-700 hover:text-teal-600 disabled:text-slate-400 flex items-center gap-1 transition font-semibold cursor-pointer"
                   >
                     <RotateCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-                    {resendCountdown > 0 ? `Resend email in ${resendCountdown}s` : 'Resend Email / Code'}
+                    {resendCountdown > 0 ? `Resend in ${resendCountdown}s` : 'Resend Code'}
                   </button>
                 </div>
               </form>
             ) : mode === 'signin' ? (
               <form onSubmit={handleSignIn} className="space-y-4">
                 <div>
-                  <label className="text-xs font-medium text-slate-300 mb-1 block">
+                  <label className="text-xs font-semibold text-slate-700 mb-1 block">
                     Student Email (@uet.edu.pk or @student.uet.edu.pk)
                   </label>
                   <div className="relative">
-                    <Mail className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
+                    <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                     <input
                       type="email"
                       required
                       placeholder="student@student.uet.edu.pk"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-3 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 font-mono"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-teal-600 font-mono"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="text-xs font-medium text-slate-300 mb-1 block">
+                  <label className="text-xs font-semibold text-slate-700 mb-1 block">
                     Password
                   </label>
                   <div className="relative">
-                    <KeyRound className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
+                    <KeyRound className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                     <input
                       type={showPassword ? 'text' : 'password'}
                       required
                       placeholder="••••••••••••"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-10 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-10 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-teal-600"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3 top-3 text-slate-500 hover:text-slate-300"
+                      className="absolute right-3 top-3 text-slate-400 hover:text-slate-700 cursor-pointer"
                     >
                       {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
@@ -545,7 +522,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold rounded-xl transition flex items-center justify-center gap-2 shadow-lg shadow-emerald-900/30"
+                  className="w-full py-2.5 bg-teal-700 hover:bg-teal-600 disabled:opacity-50 text-white text-xs font-semibold rounded-xl transition flex items-center justify-center gap-2 shadow-sm cursor-pointer"
                 >
                   <LogIn className="w-4 h-4" /> {loading ? 'Verifying Credentials...' : 'Sign In'}
                 </button>
@@ -555,44 +532,44 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setScannerOpen(true)}
-                  className="w-full py-2 bg-slate-800/80 hover:bg-slate-800 border border-slate-700/80 text-emerald-400 text-xs font-medium rounded-xl transition flex items-center justify-center gap-2"
+                  className="w-full py-2.5 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-teal-800 text-xs font-bold rounded-xl transition flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  <ScanLine className="w-4 h-4 text-emerald-400" /> Autofill with Student ID Scanner
+                  <ScanLine className="w-4 h-4 text-teal-700" /> Autofill with Student ID Scanner
                 </button>
 
                 <div>
-                  <label className="text-xs font-medium text-slate-300 mb-1 block">Full Name</label>
+                  <label className="text-xs font-semibold text-slate-700 mb-1 block">Full Name</label>
                   <div className="relative">
-                    <User className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
+                    <User className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
                     <input
                       type="text"
                       required
                       placeholder="e.g. Ali Ahmed"
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
-                      className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-teal-600"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="text-xs font-medium text-slate-300 mb-1 block">Roll Number</label>
+                    <label className="text-xs font-semibold text-slate-700 mb-1 block">Roll Number</label>
                     <input
                       type="text"
                       required
                       placeholder="2024-CS-45"
                       value={rollNumber}
                       onChange={(e) => setRollNumber(e.target.value)}
-                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 font-mono uppercase"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-teal-600 font-mono uppercase"
                     />
                   </div>
                   <div>
-                    <label className="text-xs font-medium text-slate-300 mb-1 block">Semester</label>
+                    <label className="text-xs font-semibold text-slate-700 mb-1 block">Semester</label>
                     <select
                       value={semester}
                       onChange={(e) => setSemester(parseInt(e.target.value, 10))}
-                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-teal-600"
                     >
                       {[1, 2, 3, 4, 5, 6, 7, 8].map((s) => (
                         <option key={s} value={s}>
@@ -604,11 +581,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 </div>
 
                 <div>
-                  <label className="text-xs font-medium text-slate-300 mb-1 block">Department</label>
+                  <label className="text-xs font-semibold text-slate-700 mb-1 block">Department</label>
                   <select
                     value={department}
                     onChange={(e) => setDepartment(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-teal-600"
                   >
                     <option value="Computer Science">Computer Science (CS)</option>
                     <option value="Software Engineering">Software Engineering (SE)</option>
@@ -621,7 +598,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 </div>
 
                 <div>
-                  <label className="text-xs font-medium text-slate-300 mb-1 block">
+                  <label className="text-xs font-semibold text-slate-700 mb-1 block">
                     Student Email (@uet.edu.pk or @student.uet.edu.pk)
                   </label>
                   <input
@@ -630,12 +607,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     placeholder="2024cs45@student.uet.edu.pk"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 font-mono"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-teal-600 font-mono"
                   />
                 </div>
 
                 <div>
-                  <label className="text-xs font-medium text-slate-300 mb-1 block">Create Password</label>
+                  <label className="text-xs font-semibold text-slate-700 mb-1 block">Create Password</label>
                   <div className="relative">
                     <input
                       type={showPassword ? 'text' : 'password'}
@@ -644,12 +621,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       placeholder="At least 6 characters"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 pr-10 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 pr-10 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-teal-600"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3 top-2.5 text-slate-500 hover:text-slate-300"
+                      className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-700 cursor-pointer"
                     >
                       {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
@@ -659,19 +636,18 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full mt-2 py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold rounded-xl transition flex items-center justify-center gap-2 shadow-lg shadow-emerald-900/30"
+                  className="w-full mt-2 py-2.5 bg-teal-700 hover:bg-teal-600 disabled:opacity-50 text-white text-xs font-semibold rounded-xl transition flex items-center justify-center gap-2 shadow-sm cursor-pointer"
                 >
                   <UserPlus className="w-4 h-4" /> {loading ? 'Registering...' : 'Register Student & Get Code'}
                 </button>
               </form>
             )}
 
-            {/* Guest note */}
-            <div className="text-center pt-2 border-t border-slate-800">
+            <div className="text-center pt-2 border-t border-slate-100">
               <button
                 type="button"
                 onClick={onClose}
-                className="text-xs text-slate-400 hover:text-emerald-400 transition"
+                className="text-xs text-slate-500 hover:text-teal-700 font-medium transition cursor-pointer"
               >
                 Continue browsing campus hub as Guest &rarr;
               </button>

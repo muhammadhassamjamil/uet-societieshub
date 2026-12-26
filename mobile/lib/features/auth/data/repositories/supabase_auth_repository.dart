@@ -139,7 +139,7 @@ class SupabaseAuthRepository implements AuthRepository {
           'p_email': cleanEmail,
           'p_otp': cleanToken,
         });
-        AppLogger.info('RPC OTP verification successful: ');
+        AppLogger.info('RPC OTP verification successful: $rpcRes');
         _guestSessionActive = false;
         return;
       } catch (rpcErr) {
@@ -217,7 +217,7 @@ class SupabaseAuthRepository implements AuthRepository {
         email: cleanEmail,
       );
     } on AuthException catch (e) {
-      AppLogger.error('Resend signup OTP failed: \${e.message}');
+      AppLogger.error('Resend signup OTP failed: ${e.message}');
       throw AuthFailure(e.message);
     } catch (e) {
       if (isNetworkOrHandshakeError(e)) {
