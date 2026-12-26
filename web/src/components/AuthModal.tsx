@@ -49,7 +49,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [otpCode, setOtpCode] = useState('');
   const [pendingVerificationEmail, setPendingVerificationEmail] = useState('');
   const [pendingPassword, setPendingPassword] = useState('');
-  const [campusOtpPreview, setCampusOtpPreview] = useState<string | null>(null);
   const [resendCountdown, setResendCountdown] = useState(0);
 
   useEffect(() => {
@@ -69,6 +68,30 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   if (!isOpen) return null;
 
+  const fetchOrBuildProfile = async (user: {
+    id: string;
+    email?: string;
+    user_metadata?: Record<string, any>;
+  }, fallbackEmail: string): Promise<Profile> => {
+    const { data: profileData } = await supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', user.id)
+      .maybeSingle();
+
+    if (profileData) return profileData as Profile;
+
+    return {
+      id: user.id,
+      email: user.email || fallbackEmail,
+      full_name: user.user_metadata?.full_name || fullName.trim() || fallbackEmail.split('@')[0],
+      roll_number: user.user_metadata?.roll_number || rollNumber.trim().toUpperCase() || 'N/A',
+      department: user.user_metadata?.department || department || 'Engineering',
+      semester: Number(user.user_metadata?.semester) || semester || 1,
+      is_system_admin: false,
+    };
+  };
+
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
@@ -85,28 +108,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           error.message?.toLowerCase().includes('email not confirmed') ||
           error.message?.toLowerCase().includes('not verified')
         ) {
-          const { data: otpRes } = await supabase.rpc('request_email_verification_otp', {
-            p_email: cleanEmail,
-          });
-
           const redirectUrl = window.location.origin + window.location.pathname;
-          try {
-            await supabase.auth.resend({
-              type: 'signup',
-              email: cleanEmail,
-              options: { emailRedirectTo: redirectUrl },
-            });
-          } catch {
-            // Ignore optional resend failure
-          }
+          await supabase.auth.resend({
+            type: 'signup',
+            email: cleanEmail,
+            options: { emailRedirectTo: redirectUrl },
+          });
 
           setPendingVerificationEmail(cleanEmail);
           setPendingPassword(password);
-          if (otpRes?.otp_code) setCampusOtpPreview(otpRes.otp_code);
+          setOtpCode('');
           setMode('verify_otp');
           setResendCountdown(60);
           setErrorMsg(
-            'Your account is not verified yet. We sent a confirmation link to your email, or you can activate using the 6-digit code below.'
+            'Your email is not verified yet. We sent a fresh 6-digit verification code to your inbox.'
           );
           return;
         }
@@ -115,22 +130,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
       if (!data.user) throw new Error('Sign in failed');
 
-      const { data: profileData } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', data.user.id)
-        .single();
-
-      const profile: Profile = profileData || {
-        id: data.user.id,
-        email: data.user.email || cleanEmail,
-        full_name: data.user.user_metadata?.full_name || cleanEmail.split('@')[0],
-        roll_number: data.user.user_metadata?.roll_number || 'N/A',
-        department: data.user.user_metadata?.department || 'Engineering',
-        semester: data.user.user_metadata?.semester || 1,
-        is_system_admin: false,
-      };
-
+      const profile = await fetchOrBuildProfile(data.user, cleanEmail);
       showToast(`Welcome back, ${profile.full_name}!`, 'success');
       onAuthSuccess(profile);
       onClose();
@@ -148,51 +148,62 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setErrorMsg(null);
 
     const cleanEmail = email.trim().toLowerCase();
-    const isValidDomain = cleanEmail.endsWith('@uet.edu.pk') || cleanEmail.endsWith('@student.uet.edu.pk');
+    const isValidDomain =
+      cleanEmail.endsWith('@uet.edu.pk') || cleanEmail.endsWith('@student.uet.edu.pk');
     if (!isValidDomain) {
-      setErrorMsg('Please use an official UET student email address (@uet.edu.pk or @student.uet.edu.pk)');
+      setErrorMsg(
+        'Please use an official UET student email address (@uet.edu.pk or @student.uet.edu.pk).'
+      );
       setLoading(false);
       return;
     }
 
     try {
-      const { data: regData, error: regErr } = await supabase.rpc('register_student_account', {
-        p_email: cleanEmail,
-        p_password: password,
-        p_full_name: fullName.trim(),
-        p_roll_number: rollNumber.trim().toUpperCase(),
-        p_department: department,
-        p_semester: Number(semester),
+      const redirectUrl = window.location.origin + window.location.pathname;
+      const { data, error } = await supabase.auth.signUp({
+        email: cleanEmail,
+        password,
+        options: {
+          emailRedirectTo: redirectUrl,
+          data: {
+            full_name: fullName.trim(),
+            roll_number: rollNumber.trim().toUpperCase(),
+            department,
+            semester: Number(semester),
+          },
+        },
       });
 
-      if (regErr) {
-        if (regErr.message && regErr.message.includes('already exists')) {
+      if (error) {
+        if (error.message?.toLowerCase().includes('already registered')) {
           setErrorMsg('An account with this email already exists. Please Sign In.');
-          setLoading(false);
           return;
         }
-        throw regErr;
+        throw error;
       }
 
-      try {
-        const redirectUrl = window.location.origin + window.location.pathname;
-        await supabase.auth.resend({
-          type: 'signup',
-          email: cleanEmail,
-          options: { emailRedirectTo: redirectUrl },
-        });
-      } catch (mailErr) {
-        console.warn('Mail dispatch note:', mailErr);
+      // When email enumeration protection is enabled, Supabase returns a user with empty identities
+      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        setErrorMsg('An account with this email already exists. Please Sign In.');
+        return;
       }
 
+      // If "Confirm email" is disabled in Supabase, session is returned immediately
+      if (data.session && data.user) {
+        const profile = await fetchOrBuildProfile(data.user, cleanEmail);
+        showToast(`Account created! Welcome, ${profile.full_name}!`, 'success');
+        onAuthSuccess(profile);
+        onClose();
+        return;
+      }
+
+      // Standard built-in OTP confirmation step
       setPendingVerificationEmail(cleanEmail);
       setPendingPassword(password);
-      if (regData?.otp_code) setCampusOtpPreview(regData.otp_code);
       setOtpCode('');
       setResendCountdown(60);
       setMode('verify_otp');
-
-      showToast('Registration initiated! Enter your 6-digit verification code below.', 'info');
+      showToast('Verification code sent! Check your UET email inbox.', 'info');
     } catch (err: any) {
       console.error('Sign up error:', err);
       setErrorMsg(err.message || 'Failed to create student account.');
@@ -201,8 +212,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
-  const handleVerifyOtp = async (codeToVerify?: string) => {
-    const activeCode = (codeToVerify || otpCode).trim();
+  const handleVerifyOtp = async () => {
+    const activeCode = otpCode.trim();
     if (!activeCode || activeCode.length !== 6) {
       setErrorMsg('Please enter a valid 6-digit verification code.');
       return;
@@ -212,12 +223,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setErrorMsg(null);
 
     try {
-      const { error: vErr } = await supabase.rpc('verify_student_email_otp', {
-        p_email: pendingVerificationEmail,
-        p_otp: activeCode,
+      const { data: vData, error: vErr } = await supabase.auth.verifyOtp({
+        email: pendingVerificationEmail,
+        token: activeCode,
+        type: 'signup',
       });
 
       if (vErr) throw vErr;
+
+      if (vData.user) {
+        const profile = await fetchOrBuildProfile(vData.user, pendingVerificationEmail);
+        showToast(`Email verified! Welcome, ${profile.full_name}!`, 'success');
+        onAuthSuccess(profile);
+        onClose();
+        return;
+      }
 
       if (pendingPassword) {
         const { data: loginData, error: loginErr } = await supabase.auth.signInWithPassword({
@@ -226,30 +246,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         });
 
         if (!loginErr && loginData?.user) {
-          const { data: profileData } = await supabase
-            .from('profiles')
-            .select('*')
-            .eq('id', loginData.user.id)
-            .single();
-
-          const profile: Profile = profileData || {
-            id: loginData.user.id,
-            email: pendingVerificationEmail,
-            full_name: fullName || 'UET Student',
-            roll_number: rollNumber || 'N/A',
-            department,
-            semester,
-            is_system_admin: false,
-          };
-
-          showToast(`Account verified & activated! Welcome, ${profile.full_name}!`, 'success');
+          const profile = await fetchOrBuildProfile(loginData.user, pendingVerificationEmail);
+          showToast(`Email verified! Welcome, ${profile.full_name}!`, 'success');
           onAuthSuccess(profile);
           onClose();
           return;
         }
       }
 
-      showToast('Email verified successfully! Please enter your password to sign in.', 'success');
+      showToast('Email verified successfully! Please sign in.', 'success');
       setEmail(pendingVerificationEmail);
       setPassword('');
       setMode('signin');
@@ -267,26 +272,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setErrorMsg(null);
     try {
       const redirectUrl = window.location.origin + window.location.pathname;
-      const { data, error } = await supabase.rpc('request_email_verification_otp', {
-        p_email: pendingVerificationEmail,
+      const { error } = await supabase.auth.resend({
+        type: 'signup',
+        email: pendingVerificationEmail,
+        options: { emailRedirectTo: redirectUrl },
       });
       if (error) throw error;
-      if (data?.otp_code) setCampusOtpPreview(data.otp_code);
-
-      try {
-        await supabase.auth.resend({
-          type: 'signup',
-          email: pendingVerificationEmail,
-          options: { emailRedirectTo: redirectUrl },
-        });
-      } catch (mailErr) {
-        console.warn('Resend mail note:', mailErr);
-      }
 
       setResendCountdown(60);
-      showToast('A fresh confirmation link & activation code have been generated.', 'success');
+      showToast('A fresh verification code has been sent to your email.', 'success');
     } catch (err: any) {
-      setErrorMsg(err.message || 'Could not resend code. Please try again.');
+      setErrorMsg(err.message || 'Could not resend verification code. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -388,46 +384,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   <div className="w-12 h-12 bg-emerald-50 border border-emerald-200 text-teal-700 rounded-full flex items-center justify-center mx-auto mb-1">
                     <ShieldCheck className="w-6 h-6" />
                   </div>
-                  <h4 className="text-sm font-bold text-slate-900">Choose Your Verification Method</h4>
-                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-left space-y-1.5 text-xs text-slate-600">
-                    <div className="flex items-start gap-2">
-                      <span className="font-bold text-teal-700">1.</span>
-                      <span>
-                        <strong>Via Email Link:</strong> Check{' '}
-                        <span className="text-teal-700 font-mono font-semibold">{pendingVerificationEmail}</span> and click confirm.
-                      </span>
-                    </div>
-                    <div className="flex items-start gap-2">
-                      <span className="font-bold text-teal-700">2.</span>
-                      <span>
-                        <strong>Instant Activation:</strong> Enter the 6-digit code below.
-                      </span>
-                    </div>
-                  </div>
+                  <h4 className="text-sm font-bold text-slate-900">Check Your UET Email Inbox</h4>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    We sent a 6-digit verification code to{' '}
+                    <span className="text-teal-700 font-mono font-semibold">
+                      {pendingVerificationEmail}
+                    </span>
+                    . Enter it below to activate your account (also check Spam/Junk).
+                  </p>
                 </div>
-
-                {campusOtpPreview && (
-                  <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between">
-                    <div>
-                      <div className="text-[10px] uppercase font-bold text-teal-700 tracking-wider">
-                        Institutional Activation Code
-                      </div>
-                      <div className="text-2xl font-mono font-extrabold text-slate-900 tracking-widest mt-0.5">
-                        {campusOtpPreview}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setOtpCode(campusOtpPreview);
-                        void handleVerifyOtp(campusOtpPreview);
-                      }}
-                      className="px-3 py-1.5 bg-teal-700 hover:bg-teal-600 text-white text-xs font-semibold rounded-lg transition cursor-pointer"
-                    >
-                      Autofill &amp; Verify
-                    </button>
-                  </div>
-                )}
 
                 <div>
                   <label className="text-xs font-semibold text-slate-700 mb-1.5 block">
@@ -435,6 +400,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   </label>
                   <input
                     type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
                     required
                     maxLength={6}
                     autoFocus
@@ -450,7 +417,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   disabled={loading || otpCode.length !== 6}
                   className="w-full py-2.5 bg-teal-700 hover:bg-teal-600 disabled:opacity-50 text-white text-xs font-semibold rounded-xl transition flex items-center justify-center gap-2 shadow-sm cursor-pointer"
                 >
-                  <CheckCircle2 className="w-4 h-4" /> {loading ? 'Activating Account...' : 'Verify & Activate Account'}
+                  <CheckCircle2 className="w-4 h-4" />
+                  {loading ? 'Verifying...' : 'Verify & Activate Account'}
                 </button>
 
                 <div className="flex items-center justify-between text-xs pt-1">
@@ -638,7 +606,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   disabled={loading}
                   className="w-full mt-2 py-2.5 bg-teal-700 hover:bg-teal-600 disabled:opacity-50 text-white text-xs font-semibold rounded-xl transition flex items-center justify-center gap-2 shadow-sm cursor-pointer"
                 >
-                  <UserPlus className="w-4 h-4" /> {loading ? 'Registering...' : 'Register Student & Get Code'}
+                  <UserPlus className="w-4 h-4" /> {loading ? 'Sending Code...' : 'Sign Up & Send Verification Code'}
                 </button>
               </form>
             )}
