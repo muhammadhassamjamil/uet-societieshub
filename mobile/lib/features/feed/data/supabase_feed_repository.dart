@@ -8,6 +8,7 @@ import '../../../../core/utils/network_resilience.dart';
 import '../domain/models/post_model.dart';
 import '../domain/models/comment_model.dart';
 import '../domain/models/event_model.dart';
+import '../domain/models/event_registration_model.dart';
 import '../domain/repositories/feed_repository.dart';
 
 class SupabaseFeedRepository implements FeedRepository {
@@ -91,9 +92,54 @@ class SupabaseFeedRepository implements FeedRepository {
           .select('*, societies(name, logo_url), event_interests(user_id)')
           .order('start_time', ascending: true);
 
-      return (response as List<dynamic>)
-          .map((row) => EventModel.fromJson(row as Map<String, dynamic>, currentUserId: user?.id))
-          .toList();
+      final rows = (response as List<dynamic>).cast<Map<String, dynamic>>();
+      final eventIds = rows.map((r) => r['id'] as String).toList();
+
+      // Safely fetch current user's own registrations (only when authenticated)
+      final registeredIds = <String>{};
+      if (user != null) {
+        try {
+          final regResp = await _client
+              .from('event_registrations')
+              .select('event_id')
+              .eq('user_id', user.id)
+              .eq('status', 'registered');
+          for (final row in (regResp as List<dynamic>)) {
+            registeredIds.add(row['event_id'] as String);
+          }
+        } catch (e) {
+          AppLogger.warn('event_registrations lookup skipped: $e');
+        }
+      }
+
+      // Safely fetch aggregate counts via SECURITY DEFINER RPC (no PII)
+      final countMap = <String, int>{};
+      if (eventIds.isNotEmpty) {
+        try {
+          final countsResp = await _client.rpc(
+            'get_event_registration_counts',
+            params: {'p_event_ids': eventIds},
+          );
+          if (countsResp is List) {
+            for (final row in countsResp) {
+              final map = row as Map<String, dynamic>;
+              countMap[map['event_id'] as String] = (map['registration_count'] as num?)?.toInt() ?? 0;
+            }
+          }
+        } catch (e) {
+          AppLogger.warn('get_event_registration_counts RPC skipped: $e');
+        }
+      }
+
+      return rows.map((row) {
+        final id = row['id'] as String;
+        return EventModel.fromJson(
+          row,
+          currentUserId: user?.id,
+          isRegisteredOverride: registeredIds.contains(id),
+          registrationCountOverride: countMap[id] ?? 0,
+        );
+      }).toList();
     } catch (e) {
       AppLogger.error('Failed to load events', e);
       if (isNetworkOrHandshakeError(e)) {
@@ -272,15 +318,152 @@ class SupabaseFeedRepository implements FeedRepository {
             .eq('event_id', eventId)
             .eq('user_id', user.id);
       } else {
-        await _client.from('event_interests').insert({
-          'event_id': eventId,
-          'user_id': user.id,
-          'status': 'going',
-        });
+        await _client.from('event_interests').upsert(
+          {
+            'event_id': eventId,
+            'user_id': user.id,
+            'status': 'going',
+          },
+          onConflict: 'event_id,user_id',
+        );
       }
     } catch (e) {
       AppLogger.error('Error toggling event interest', e);
       throw ServerFailure('Could not update event interest.');
+    }
+  }
+
+  @override
+  Future<EventRegistrationModel> registerForEvent({
+    required String eventId,
+    required String participationType,
+    String? teamName,
+    String? notes,
+  }) async {
+    try {
+      final user = _client.auth.currentUser;
+      if (user == null) {
+        throw const AuthFailure('Login required to register for events.');
+      }
+
+      final response = await _client
+          .from('event_registrations')
+          .upsert(
+            {
+              'event_id': eventId,
+              'user_id': user.id,
+              'participation_type': participationType,
+              'team_name': participationType == 'team' ? teamName?.trim() : null,
+              'notes': (notes != null && notes.trim().isNotEmpty) ? notes.trim() : null,
+              'status': 'registered',
+              'updated_at': DateTime.now().toUtc().toIso8601String(),
+            },
+            onConflict: 'event_id,user_id',
+          )
+          .select('*, profiles(full_name, roll_number, email, department, semester)')
+          .single();
+
+      // Sync event_interests so RSVP/Going matches across Web & Android
+      try {
+        await _client.from('event_interests').upsert(
+          {
+            'event_id': eventId,
+            'user_id': user.id,
+            'status': 'going',
+          },
+          onConflict: 'event_id,user_id',
+        );
+      } catch (e) {
+        AppLogger.warn('Failed to sync event_interests after registration: $e');
+      }
+
+      return EventRegistrationModel.fromJson(response);
+    } on PostgrestException catch (e) {
+      AppLogger.error('PostgrestException registering for event', e);
+      if (e.code == 'PGRST205') {
+        throw const ServerFailure(
+          'Event registrations table is not yet applied on Supabase. Run migration 20260101000013_event_registrations_and_fixes.sql.',
+        );
+      }
+      throw ServerFailure(e.message);
+    } catch (e) {
+      AppLogger.error('Error registering for event', e);
+      if (e is Failure) rethrow;
+      throw ServerFailure('Could not register for event: ${e.toString()}');
+    }
+  }
+
+  @override
+  Future<void> cancelEventRegistration(String eventId) async {
+    try {
+      final user = _client.auth.currentUser;
+      if (user == null) {
+        throw const AuthFailure('Login required.');
+      }
+
+      await _client
+          .from('event_registrations')
+          .delete()
+          .eq('event_id', eventId)
+          .eq('user_id', user.id);
+    } catch (e) {
+      AppLogger.error('Error cancelling event registration', e);
+      throw ServerFailure('Could not cancel registration: ${e.toString()}');
+    }
+  }
+
+  @override
+  Future<EventRegistrationModel?> getMyEventRegistration(String eventId) async {
+    try {
+      final user = _client.auth.currentUser;
+      if (user == null) return null;
+
+      final response = await _client
+          .from('event_registrations')
+          .select('*, profiles(full_name, roll_number, email, department, semester)')
+          .eq('event_id', eventId)
+          .eq('user_id', user.id)
+          .eq('status', 'registered')
+          .maybeSingle();
+
+      if (response == null) return null;
+      return EventRegistrationModel.fromJson(response);
+    } catch (e) {
+      AppLogger.warn('getMyEventRegistration skipped: $e');
+      return null;
+    }
+  }
+
+  @override
+  Future<List<EventRegistrationModel>> getEventRegistrations(String eventId) async {
+    try {
+      final user = _client.auth.currentUser;
+      if (user == null) {
+        throw const AuthFailure('Login required to view event registrations.');
+      }
+
+      final response = await _client
+          .from('event_registrations')
+          .select('*, profiles(full_name, roll_number, email, department, semester)')
+          .eq('event_id', eventId)
+          .eq('status', 'registered')
+          .order('created_at', ascending: false);
+
+      return (response as List<dynamic>)
+          .map((row) => EventRegistrationModel.fromJson(row as Map<String, dynamic>))
+          .toList();
+    } on PostgrestException catch (e) {
+      AppLogger.error('PostgrestException loading event registrations', e);
+      if (e.code == 'PGRST205') {
+        throw const ServerFailure(
+          'Event registrations table is missing in Supabase. Run migration 20260101000013_event_registrations_and_fixes.sql.',
+        );
+      }
+      throw ServerFailure(e.message);
+    } catch (e) {
+      AppLogger.error('Error loading event registrations', e);
+      if (e is Failure) rethrow;
+      throw ServerFailure('Could not load event registrations: ${e.toString()}');
     }
   }
 

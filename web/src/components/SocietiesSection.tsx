@@ -175,19 +175,22 @@ export const SocietiesSection: React.FC<SocietiesSectionProps> = ({
 
     try {
       if (isFollowing) {
-        await supabase
+        const { error: delErr } = await supabase
           .from('follows')
           .delete()
           .eq('society_id', society.id)
           .eq('user_id', currentUser.id);
+        if (delErr) throw delErr;
       } else {
-        await supabase
+        const { error: insErr } = await supabase
           .from('follows')
           .insert({ society_id: society.id, user_id: currentUser.id });
+        if (insErr) throw insErr;
       }
-    } catch (err) {
+    } catch (err: any) {
       if (!isNetworkFetchError(err)) {
         console.error('Follow toggle error:', err);
+        showToast(err?.message || 'Could not update follow status.', 'error');
         void fetchSocieties();
       }
     }
@@ -256,7 +259,7 @@ export const SocietiesSection: React.FC<SocietiesSectionProps> = ({
     }
   };
 
-  const categories = ['All', 'Technical', 'Literary', 'Social'];
+  const categories = ['All', 'Technical', 'Cultural', 'Literary', 'Sports', 'Social', 'Academic', 'Arts'];
   const filtered = filterSocieties(societies, searchQuery, selectedCategory);
 
   return (
@@ -562,9 +565,12 @@ export const SocietiesSection: React.FC<SocietiesSectionProps> = ({
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-slate-900 focus:outline-none focus:border-teal-600"
               >
                 <option value="Technical">Technical</option>
+                <option value="Cultural">Cultural</option>
                 <option value="Literary">Literary</option>
-                <option value="Social">Social</option>
                 <option value="Sports">Sports</option>
+                <option value="Social">Social</option>
+                <option value="Academic">Academic</option>
+                <option value="Arts">Arts</option>
               </select>
             </div>
 

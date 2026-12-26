@@ -11,10 +11,13 @@ import 'package:intl/intl.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/empty_state_view.dart';
 import '../../../../core/widgets/skeleton_loader.dart';
+import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../feed/presentation/controllers/feed_controller.dart';
+import '../../../feed/presentation/widgets/event_registration_sheet.dart';
 import '../../../feed/domain/models/event_model.dart';
 import '../../../hiring/presentation/controllers/hiring_controller.dart';
 import '../../../hiring/domain/models/hiring_model.dart';
+import '../../../navigation/presentation/screens/main_scaffold.dart';
 
 class CalendarItem {
   final String id;
@@ -307,64 +310,129 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   }
 
   void _showEventDetailsSheet(BuildContext context, EventModel event) {
+    final currentUser = ref.read(currentUserProvider);
+    final adminSocieties = ref.read(userAdminSocietiesProvider).value ?? [];
+    final canManageEvent = (currentUser?.isSystemAdmin ?? false) ||
+        adminSocieties.any((s) => s['id'] == event.societyId);
+
     showModalBottomSheet(
       context: context,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              event.title,
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Organized by: ${event.societyName}',
-              style: const TextStyle(fontSize: 13, color: AppColors.primary, fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                const Icon(Icons.calendar_today, size: 16, color: Colors.grey),
-                const SizedBox(width: 8),
-                Text(DateFormat('EEEE, MMMM dd, yyyy - hh:mm a').format(event.startTime)),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                const Icon(Icons.location_on, size: 16, color: Colors.grey),
-                const SizedBox(width: 8),
-                Text('Venue: ${event.venue}'),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Text(event.description, style: const TextStyle(fontSize: 13, height: 1.4)),
-            const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                icon: const Icon(Icons.star_outline),
-                label: Text(event.isInterested ? 'RSVP Confirmed' : 'Mark Interested (${event.interestedCount})'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                ),
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  ref.read(feedActionControllerProvider.notifier).toggleEventInterest(
-                    event.id,
-                    event.isInterested,
-                  );
-                },
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                event.title,
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
-            ),
-          ],
+              const SizedBox(height: 6),
+              Text(
+                'Organized by: ${event.societyName}',
+                style: const TextStyle(fontSize: 13, color: AppColors.primary, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  const Icon(Icons.calendar_today, size: 16, color: Colors.grey),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(DateFormat('EEEE, MMMM dd, yyyy - hh:mm a').format(event.startTime))),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  const Icon(Icons.location_on, size: 16, color: Colors.grey),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text('Venue: ${event.venue}')),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(event.description, style: const TextStyle(fontSize: 13, height: 1.4)),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      icon: Icon(
+                        event.isRegistered
+                            ? Icons.verified_rounded
+                            : Icons.confirmation_number_outlined,
+                        size: 18,
+                      ),
+                      label: Text(event.isRegistered ? 'Registered' : 'Register'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: event.isRegistered ? AppColors.primaryContainer : AppColors.primary,
+                        foregroundColor: event.isRegistered ? AppColors.primaryDark : Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                      ),
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        if (currentUser == null || currentUser.isGuest) {
+                          MainScaffold.promptGuestLogin(context, 'register for this event');
+                        } else {
+                          showEventRegistrationSheet(context, event);
+                        }
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      icon: Icon(
+                        event.isInterested ? Icons.check_circle_rounded : Icons.star_outline,
+                        size: 18,
+                      ),
+                      label: Text(event.isInterested ? 'Going (${event.interestedCount})' : 'Interested (${event.interestedCount})'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.primaryDark,
+                        side: const BorderSide(color: AppColors.primary),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                      ),
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        if (currentUser == null || currentUser.isGuest) {
+                          MainScaffold.promptGuestLogin(context, 'RSVP as interested');
+                        } else {
+                          ref.read(feedActionControllerProvider.notifier).toggleEventInterest(
+                            event.id,
+                            event.isInterested,
+                          );
+                        }
+                      },
+                    ),
+                  ),
+                ],
+              ),
+              if (canManageEvent) ...[
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    icon: Icon(Icons.people_alt_outlined, color: Colors.indigo.shade700, size: 18),
+                    label: Text(
+                      'View Event Registrations (${event.registrationCount})',
+                      style: TextStyle(color: Colors.indigo.shade800, fontWeight: FontWeight.w700),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: Colors.indigo.shade50,
+                      side: BorderSide(color: Colors.indigo.shade200),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      context.push('/events/${event.id}/registrations', extra: event.title);
+                    },
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     );

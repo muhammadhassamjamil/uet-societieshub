@@ -5,6 +5,7 @@ import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../domain/models/post_model.dart';
 import '../../domain/models/comment_model.dart';
 import '../../domain/models/event_model.dart';
+import '../../domain/models/event_registration_model.dart';
 import '../../domain/repositories/feed_repository.dart';
 import '../../data/supabase_feed_repository.dart';
 
@@ -31,6 +32,16 @@ final publicFeedProvider = FutureProvider.autoDispose<List<PostModel>>((ref) asy
 final eventsListProvider = FutureProvider.autoDispose<List<EventModel>>((ref) async {
   final repo = ref.watch(feedRepositoryProvider);
   return repo.getEvents();
+});
+
+final eventRegistrationsProvider = FutureProvider.family.autoDispose<List<EventRegistrationModel>, String>((ref, eventId) async {
+  final repo = ref.watch(feedRepositoryProvider);
+  return repo.getEventRegistrations(eventId);
+});
+
+final myEventRegistrationProvider = FutureProvider.family.autoDispose<EventRegistrationModel?, String>((ref, eventId) async {
+  final repo = ref.watch(feedRepositoryProvider);
+  return repo.getMyEventRegistration(eventId);
 });
 
 final postCommentsProvider = FutureProvider.family.autoDispose<List<CommentModel>, String>((ref, postId) async {
@@ -163,6 +174,46 @@ class FeedActionController extends StateNotifier<FeedActionState> {
       return true;
     } catch (e) {
       state = state.copyWith(errorMessage: e.toString());
+      return false;
+    }
+  }
+
+  Future<bool> registerForEvent({
+    required String eventId,
+    required String participationType,
+    String? teamName,
+    String? notes,
+  }) async {
+    state = state.copyWith(isLoading: true, errorMessage: null);
+    try {
+      await _repo.registerForEvent(
+        eventId: eventId,
+        participationType: participationType,
+        teamName: teamName,
+        notes: notes,
+      );
+      state = state.copyWith(isLoading: false, successMessage: 'Registered for event!');
+      _ref.invalidate(eventsListProvider);
+      _ref.invalidate(myEventRegistrationProvider(eventId));
+      _ref.invalidate(eventRegistrationsProvider(eventId));
+      return true;
+    } catch (e) {
+      state = state.copyWith(isLoading: false, errorMessage: e.toString());
+      return false;
+    }
+  }
+
+  Future<bool> cancelEventRegistration(String eventId) async {
+    state = state.copyWith(isLoading: true, errorMessage: null);
+    try {
+      await _repo.cancelEventRegistration(eventId);
+      state = state.copyWith(isLoading: false, successMessage: 'Registration cancelled.');
+      _ref.invalidate(eventsListProvider);
+      _ref.invalidate(myEventRegistrationProvider(eventId));
+      _ref.invalidate(eventRegistrationsProvider(eventId));
+      return true;
+    } catch (e) {
+      state = state.copyWith(isLoading: false, errorMessage: e.toString());
       return false;
     }
   }

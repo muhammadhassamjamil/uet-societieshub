@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/error_state_view.dart';
-import '../../../../core/widgets/pull_to_refresh_wrapper.dart';
-import '../../../../core/widgets/skeleton_loader.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
+import '../../../hiring/presentation/controllers/hiring_controller.dart';
 import '../../../navigation/presentation/screens/main_scaffold.dart';
 import '../controllers/society_controller.dart';
 import '../../domain/models/society_model.dart';
@@ -391,44 +391,100 @@ class _SocietyDetailScreenState extends ConsumerState<SocietyDetailScreen> with 
   }
 
   Widget _buildOpportunitiesTab(BuildContext context, SocietyModel society) {
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+    final hiringsAsync = ref.watch(hiringsListProvider);
+    final currentUser = ref.watch(currentUserProvider);
+
+    return hiringsAsync.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (err, _) => ErrorStateView(message: err.toString()),
+      data: (allHirings) {
+        final societyHirings = allHirings
+            .where((h) => h.societyId == society.id && h.isOpen)
+            .toList();
+
+        if (societyHirings.isEmpty) {
+          return const Center(
+            child: Padding(
+              padding: EdgeInsets.all(24.0),
+              child: Text(
+                'No open recruitment cycles for this society right now.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AppColors.lightTextMuted),
+              ),
+            ),
+          );
+        }
+
+        return ListView.builder(
+          padding: const EdgeInsets.all(16),
+          itemCount: societyHirings.length,
+          itemBuilder: (context, index) {
+            final h = societyHirings[index];
+            return Card(
+              margin: const EdgeInsets.only(bottom: 12),
+              child: Padding(
+                padding: const EdgeInsets.all(16.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(Icons.work_outline_rounded, color: AppColors.primary),
-                    const SizedBox(width: 8),
-                    const Text('Executive Recruitment 2026', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                    const Spacer(),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFDCFCE7),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: const Text('OPEN', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF15803D))),
+                    Row(
+                      children: [
+                        const Icon(Icons.work_outline_rounded, color: AppColors.primary),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            h.title,
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFDCFCE7),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            h.hasApplied ? 'APPLIED' : 'OPEN',
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF15803D),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Deadline: ${DateFormat('MMM d, yyyy').format(h.deadline)} • ${h.totalSeats} seats',
+                      style: const TextStyle(fontSize: 12, color: AppColors.lightTextSecondary),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Roles: ${h.positions.join(', ')}',
+                      style: const TextStyle(fontSize: 12.5),
+                    ),
+                    const SizedBox(height: 12),
+                    AppButton(
+                      text: h.hasApplied ? 'Application Submitted' : 'Apply Now',
+                      icon: h.hasApplied ? Icons.done_all_rounded : Icons.assignment_turned_in_rounded,
+                      onPressed: h.hasApplied
+                          ? null
+                          : () {
+                              if (currentUser == null || currentUser.isGuest) {
+                                MainScaffold.promptGuestLogin(context, 'apply for this recruitment');
+                              } else {
+                                context.push('/hiring/${h.id}/apply');
+                              }
+                            },
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                const Text('Open positions: Mobile App Developer, UI/UX Designer, Event Lead.'),
-                const SizedBox(height: 12),
-                AppButton(
-                  text: 'Apply via Hiring Portal',
-                  icon: Icons.assignment_turned_in_rounded,
-                  onPressed: () => context.go('/hiring'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
+              ),
+            );
+          },
+        );
+      },
     );
   }
 }

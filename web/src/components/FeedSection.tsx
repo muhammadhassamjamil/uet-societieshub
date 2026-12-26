@@ -19,8 +19,8 @@ import {
   Flame,
 } from 'lucide-react';
 import { supabase, isNetworkFetchError, emitBackendOffline } from '../lib/supabase';
-import { FALLBACK_POSTS, FALLBACK_EVENTS, FALLBACK_SOCIETIES } from '../lib/fallbackData';
-import { Post, Event, Profile, PostComment } from '../types';
+import { FALLBACK_POSTS, FALLBACK_EVENTS } from '../lib/fallbackData';
+import { Post, Event, Profile, ManagedSociety, PostComment } from '../types';
 import { useToast } from './Toast';
 import { formatPKTDate, getRelativeTime } from '../utils/date';
 import { normalizeSearchQuery } from '../utils/search';
@@ -31,6 +31,8 @@ import { StatCounter } from './common/StatCounter';
 
 interface FeedSectionProps {
   currentUser: Profile | null;
+  managedSocieties?: ManagedSociety[];
+  eventsRefreshKey?: number;
   onRequireAuth: () => void;
   onNavigateToCalendar: () => void;
   onNavigateToSocieties: () => void;
@@ -42,6 +44,8 @@ interface FeedSectionProps {
 
 export const FeedSection: React.FC<FeedSectionProps> = ({
   currentUser,
+  managedSocieties = [],
+  eventsRefreshKey = 0,
   onRequireAuth,
   onNavigateToCalendar,
   onNavigateToSocieties: _onNavigateToSocieties,
@@ -65,13 +69,22 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
   const [newCommentText, setNewCommentText] = useState('');
   const [submittingComment, setSubmittingComment] = useState(false);
 
-  // Create post modal state
+  // Create post modal state (restricted to managed societies)
   const [createPostOpen, setCreatePostOpen] = useState(false);
   const [newPostTitle, setNewPostTitle] = useState('');
   const [newPostContent, setNewPostContent] = useState('');
+  const [newPostIsPublic, setNewPostIsPublic] = useState(true);
   const [selectedSocietyId, setSelectedSocietyId] = useState('');
   const [submittingPost, setSubmittingPost] = useState(false);
-  const [societiesList, setSocietiesList] = useState<{ id: string; name: string }[]>([]);
+  const [registeredEventIds, setRegisteredEventIds] = useState<Set<string>>(new Set());
+
+  const canPublishPosts = managedSocieties.length > 0;
+
+  useEffect(() => {
+    if (managedSocieties.length > 0 && !managedSocieties.some((s) => s.id === selectedSocietyId)) {
+      setSelectedSocietyId(managedSocieties[0].id);
+    }
+  }, [managedSocieties, selectedSocietyId]);
 
   const fetchData = useCallback(async () => {
     setFetchError(null);
@@ -130,13 +143,17 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
         onCacheData(processedPosts, processedEvents);
       }
 
-      const { data: socData } = await supabase
-        .from('societies')
-        .select('id, name')
-        .eq('status', 'active');
-      setSocietiesList(socData || []);
-      if (socData && socData.length > 0) {
-        setSelectedSocietyId(socData[0].id);
+      if (currentUser) {
+        const { data: regData, error: regErr } = await supabase
+          .from('event_registrations')
+          .select('event_id')
+          .eq('user_id', currentUser.id)
+          .eq('status', 'registered');
+        if (!regErr) {
+          setRegisteredEventIds(new Set((regData || []).map((r: any) => r.event_id)));
+        }
+      } else {
+        setRegisteredEventIds(new Set());
       }
     } catch (err: any) {
       if (isNetworkFetchError(err)) {
@@ -146,8 +163,6 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
         );
         setPosts(FALLBACK_POSTS);
         setEvents(upcoming);
-        setSocietiesList(FALLBACK_SOCIETIES.map((s) => ({ id: s.id, name: s.name })));
-        setSelectedSocietyId(FALLBACK_SOCIETIES[0].id);
         if (onCacheData) {
           onCacheData(FALLBACK_POSTS, upcoming);
         }
@@ -162,7 +177,7 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
 
   useEffect(() => {
     void fetchData();
-  }, [fetchData]);
+  }, [fetchData, eventsRefreshKey]);
 
   const handleToggleLike = async (post: Post) => {
     if (!currentUser) {
@@ -183,19 +198,22 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
 
     try {
       if (hasLiked) {
-        await supabase
+        const { error } = await supabase
           .from('post_likes')
           .delete()
           .eq('post_id', post.id)
           .eq('user_id', currentUser.id);
+        if (error) throw error;
       } else {
-        await supabase
+        const { error } = await supabase
           .from('post_likes')
           .insert({ post_id: post.id, user_id: currentUser.id });
+        if (error) throw error;
       }
-    } catch (err) {
+    } catch (err: any) {
       if (!isNetworkFetchError(err)) {
         console.error('Like toggle failed:', err);
+        showToast(err?.message || 'Could not update like.', 'error');
         void fetchData();
       }
     }
@@ -309,6 +327,10 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
       onRequireAuth();
       return;
     }
+    if (!managedSocieties.some((s) => s.id === selectedSocietyId)) {
+      showToast('Only society presidents, admins, or system admins can publish announcements.', 'error');
+      return;
+    }
 
     setSubmittingPost(true);
     try {
@@ -319,7 +341,7 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
         content: newPostContent.trim(),
         media_urls: [],
         is_pinned: false,
-        is_public: true,
+        is_public: newPostIsPublic,
       };
 
       const { data, error } = await supabase
@@ -337,6 +359,7 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
       setCreatePostOpen(false);
       setNewPostTitle('');
       setNewPostContent('');
+      setNewPostIsPublic(true);
       showToast('Announcement published successfully!', 'success');
     } catch (err: any) {
       console.error('Error creating post:', err);
@@ -464,7 +487,7 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
                       className="text-xs font-bold text-teal-700 hover:text-teal-600 hover:underline flex items-center gap-1 cursor-pointer"
                     >
                       <Ticket className="w-3.5 h-3.5" />
-                      <span>Register</span>
+                      <span>{registeredEventIds.has(evt.id) ? 'Registered' : 'Register'}</span>
                       <span>&rarr;</span>
                     </button>
                   </div>
@@ -525,7 +548,7 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
             )}
           </div>
 
-          {currentUser && (
+          {canPublishPosts && (
             <button
               type="button"
               onClick={() => setCreatePostOpen(true)}
@@ -734,11 +757,26 @@ export const FeedSection: React.FC<FeedSectionProps> = ({
               onChange={(e) => setSelectedSocietyId(e.target.value)}
               className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-slate-900 focus:outline-none focus:border-teal-600 cursor-pointer"
             >
-              {societiesList.map((soc) => (
+              {managedSocieties.map((soc) => (
                 <option key={soc.id} value={soc.id}>
                   {soc.name}
                 </option>
               ))}
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="create-post-visibility" className="text-slate-700 font-semibold block mb-1">
+              Audience Visibility
+            </label>
+            <select
+              id="create-post-visibility"
+              value={newPostIsPublic ? 'public' : 'members'}
+              onChange={(e) => setNewPostIsPublic(e.target.value === 'public')}
+              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-slate-900 focus:outline-none focus:border-teal-600 cursor-pointer"
+            >
+              <option value="public">Public (Visible to all students &amp; guests)</option>
+              <option value="members">Members Only (Society members &amp; execs)</option>
             </select>
           </div>
 

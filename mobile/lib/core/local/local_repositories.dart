@@ -11,6 +11,7 @@ import '../../features/societies/domain/repositories/society_repository.dart';
 import '../../features/feed/domain/models/post_model.dart';
 import '../../features/feed/domain/models/comment_model.dart';
 import '../../features/feed/domain/models/event_model.dart';
+import '../../features/feed/domain/models/event_registration_model.dart';
 import '../../features/feed/domain/repositories/feed_repository.dart';
 import '../../features/hiring/domain/models/hiring_model.dart';
 import '../../features/hiring/domain/models/application_model.dart';
@@ -227,6 +228,36 @@ class LocalFeedRepository implements FeedRepository {
   @override
   Future<void> toggleEventInterest(String eventId, bool currentlyInterested) async {
     _store.toggleEventInterest(eventId);
+  }
+
+  @override
+  Future<EventRegistrationModel> registerForEvent({
+    required String eventId,
+    required String participationType,
+    String? teamName,
+    String? notes,
+  }) async {
+    return _store.registerForEvent(
+      eventId: eventId,
+      participationType: participationType,
+      teamName: teamName,
+      notes: notes,
+    );
+  }
+
+  @override
+  Future<void> cancelEventRegistration(String eventId) async {
+    _store.cancelEventRegistration(eventId);
+  }
+
+  @override
+  Future<EventRegistrationModel?> getMyEventRegistration(String eventId) async {
+    return _store.getMyEventRegistration(eventId);
+  }
+
+  @override
+  Future<List<EventRegistrationModel>> getEventRegistrations(String eventId) async {
+    return _store.getEventRegistrations(eventId);
   }
 
   @override

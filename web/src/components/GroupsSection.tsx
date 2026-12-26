@@ -129,6 +129,29 @@ export const GroupsSection: React.FC<GroupsSectionProps> = ({
         .single();
 
       if (error) {
+        if (isNetworkFetchError(error)) {
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `local-${Date.now()}`,
+              group_id: selectedGroup.id,
+              sender_id: currentUser.id,
+              content: contentToSend,
+              created_at: new Date().toISOString(),
+              sender: currentUser,
+            },
+          ]);
+          showToast('Message saved locally (offline preview)', 'info');
+        } else {
+          setNewMessage(contentToSend);
+          showToast(error.message || 'You do not have permission to post in this group.', 'error');
+        }
+      } else {
+        setMessages((prev) => [...prev, data]);
+        showToast('Message sent to working group', 'success');
+      }
+    } catch (err: any) {
+      if (isNetworkFetchError(err)) {
         setMessages((prev) => [
           ...prev,
           {
@@ -140,23 +163,11 @@ export const GroupsSection: React.FC<GroupsSectionProps> = ({
             sender: currentUser,
           },
         ]);
+        showToast('Message saved locally (offline preview)', 'info');
       } else {
-        setMessages((prev) => [...prev, data]);
+        setNewMessage(contentToSend);
+        showToast(err?.message || 'Failed to send message.', 'error');
       }
-      showToast('Message sent to working group', 'success');
-    } catch {
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `local-${Date.now()}`,
-          group_id: selectedGroup.id,
-          sender_id: currentUser.id,
-          content: contentToSend,
-          created_at: new Date().toISOString(),
-          sender: currentUser,
-        },
-      ]);
-      showToast('Message saved locally (offline preview)', 'info');
     } finally {
       setSending(false);
     }

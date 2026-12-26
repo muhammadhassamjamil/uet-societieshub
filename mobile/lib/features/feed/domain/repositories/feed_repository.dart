@@ -1,6 +1,7 @@
 import '../models/post_model.dart';
 import '../models/comment_model.dart';
 import '../models/event_model.dart';
+import '../models/event_registration_model.dart';
 
 abstract class FeedRepository {
   Future<List<PostModel>> getFollowedFeed();
@@ -26,6 +27,19 @@ abstract class FeedRepository {
   Future<CommentModel> addComment(String postId, String content);
 
   Future<void> toggleEventInterest(String eventId, bool currentlyInterested);
+
+  Future<EventRegistrationModel> registerForEvent({
+    required String eventId,
+    required String participationType,
+    String? teamName,
+    String? notes,
+  });
+
+  Future<void> cancelEventRegistration(String eventId);
+
+  Future<EventRegistrationModel?> getMyEventRegistration(String eventId);
+
+  Future<List<EventRegistrationModel>> getEventRegistrations(String eventId);
 
   Future<EventModel> createEvent({
     required String societyId,

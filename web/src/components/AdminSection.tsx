@@ -92,14 +92,13 @@ export const AdminSection: React.FC<AdminSectionProps> = ({ currentUser }) => {
   const handleApprove = async (societyId: string) => {
     setActionLoading(societyId);
     try {
-      const { error } = await supabase
-        .from('societies')
-        .update({ status: 'active', updated_at: new Date().toISOString() })
-        .eq('id', societyId);
+      const { error } = await supabase.rpc('approve_society_registration', {
+        p_society_id: societyId,
+      });
 
       if (error) throw error;
       setPendingSocieties((prev) => prev.filter((s) => s.id !== societyId));
-      showToast('Society charter approved and activated!', 'success');
+      showToast('Society charter approved and President appointed!', 'success');
       void fetchAdminData();
     } catch (err: any) {
       showToast(err.message || 'Failed to approve society.', 'error');
@@ -109,16 +108,23 @@ export const AdminSection: React.FC<AdminSectionProps> = ({ currentUser }) => {
   };
 
   const handleReject = async (societyId: string) => {
+    const reason = window.prompt('Enter rejection reason (required):', 'Incomplete charter details.');
+    if (reason === null) return;
+    if (!reason.trim()) {
+      showToast('A rejection reason is required.', 'error');
+      return;
+    }
+
     setActionLoading(societyId);
     try {
-      const { error } = await supabase
-        .from('societies')
-        .update({ status: 'inactive', updated_at: new Date().toISOString() })
-        .eq('id', societyId);
+      const { error } = await supabase.rpc('reject_society_registration', {
+        p_society_id: societyId,
+        p_reason: reason.trim(),
+      });
 
       if (error) throw error;
       setPendingSocieties((prev) => prev.filter((s) => s.id !== societyId));
-      showToast('Society registration rejected.', 'info');
+      showToast('Society registration rejected and applicant notified.', 'info');
       void fetchAdminData();
     } catch (err: any) {
       showToast(err.message || 'Failed to reject society.', 'error');
@@ -126,6 +132,20 @@ export const AdminSection: React.FC<AdminSectionProps> = ({ currentUser }) => {
       setActionLoading(null);
     }
   };
+
+  if (!currentUser?.is_system_admin) {
+    return (
+      <div className="bg-white border border-rose-200 rounded-3xl p-12 text-center max-w-lg mx-auto shadow-sm space-y-3">
+        <div className="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 border border-rose-200 flex items-center justify-center mx-auto">
+          <Shield className="w-6 h-6" />
+        </div>
+        <h3 className="text-lg font-extrabold text-slate-900">Access Denied</h3>
+        <p className="text-xs text-slate-600 leading-relaxed">
+          This console is restricted strictly to verified UET System Administrators (Directorate of Student Affairs).
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-7 animate-fadeIn">

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -7,6 +8,7 @@ import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../navigation/presentation/screens/main_scaffold.dart';
 import '../controllers/feed_controller.dart';
 import '../../domain/models/event_model.dart';
+import 'event_registration_sheet.dart';
 
 class EventCard extends ConsumerWidget {
   final EventModel event;
@@ -19,6 +21,9 @@ class EventCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final currentUser = ref.watch(currentUserProvider);
+    final adminSocieties = ref.watch(userAdminSocietiesProvider).value ?? [];
+    final canManageEvent = (currentUser?.isSystemAdmin ?? false) ||
+        adminSocieties.any((s) => s['id'] == event.societyId);
 
     final dateMonth = DateFormat('MMM').format(event.startTime).toUpperCase();
     final dateDay = DateFormat('d').format(event.startTime);
@@ -229,83 +234,175 @@ class EventCard extends ConsumerWidget {
                     ],
                   ),
 
-                  // Actions: Interested & Register
-                  Row(
+                  // Actions: Register, Interested & (Manager) Registrations
+                  Column(
                     children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            backgroundColor: event.isInterested
-                                ? AppColors.primaryContainer
-                                : AppColors.lightSurfaceMuted,
-                            foregroundColor: event.isInterested
-                                ? AppColors.primaryDark
-                                : AppColors.lightTextPrimary,
-                            side: BorderSide(
-                              color: event.isInterested
-                                  ? AppColors.primary.withValues(alpha: 0.45)
-                                  : AppColors.lightBorder,
-                            ),
-                            minimumSize: const Size(0, 36),
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(11),
-                            ),
-                          ),
-                          icon: Icon(
-                            event.isInterested
-                                ? Icons.check_circle_rounded
-                                : Icons.star_outline_rounded,
-                            size: 15,
-                            color: event.isInterested
-                                ? AppColors.primary
-                                : AppColors.lightTextMuted,
-                          ),
-                          label: Text(
-                            event.isInterested
-                                ? 'Going (${event.interestedCount})'
-                                : 'Interested (${event.interestedCount})',
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          onPressed: () {
-                            if (currentUser == null || currentUser.isGuest) {
-                              MainScaffold.promptGuestLogin(context, 'RSVP as interested');
-                            } else {
-                              ref
-                                  .read(feedActionControllerProvider.notifier)
-                                  .toggleEventInterest(event.id, event.isInterested);
-                            }
-                          },
-                        ),
-                      ),
-                      if (event.registrationLink != null) ...[
-                        const SizedBox(width: 8),
-                        Container(
-                          width: 36,
-                          height: 36,
-                          decoration: BoxDecoration(
-                            color: AppColors.primaryContainer,
-                            borderRadius: BorderRadius.circular(11),
-                          ),
-                          child: IconButton(
-                            padding: EdgeInsets.zero,
-                            icon: const Icon(
-                              Icons.open_in_new_rounded,
-                              size: 17,
-                              color: AppColors.primary,
-                            ),
-                            tooltip: 'Open Registration Link',
-                            onPressed: () {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text('Registration portal: ${event.registrationLink}'),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: event.isRegistered
+                                    ? AppColors.primaryContainer
+                                    : AppColors.primary,
+                                foregroundColor: event.isRegistered
+                                    ? AppColors.primaryDark
+                                    : Colors.white,
+                                elevation: 0,
+                                minimumSize: const Size(0, 34),
+                                padding: const EdgeInsets.symmetric(horizontal: 8),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
                                 ),
-                              );
-                            },
+                              ),
+                              icon: Icon(
+                                event.isRegistered
+                                    ? Icons.verified_rounded
+                                    : Icons.confirmation_number_outlined,
+                                size: 14,
+                              ),
+                              label: Text(
+                                event.isRegistered ? 'Registered' : 'Register',
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              onPressed: () {
+                                if (currentUser == null || currentUser.isGuest) {
+                                  MainScaffold.promptGuestLogin(context, 'register for this event');
+                                } else {
+                                  showEventRegistrationSheet(context, event);
+                                }
+                              },
+                            ),
                           ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                backgroundColor: event.isInterested
+                                    ? AppColors.primaryContainer
+                                    : AppColors.lightSurfaceMuted,
+                                foregroundColor: event.isInterested
+                                    ? AppColors.primaryDark
+                                    : AppColors.lightTextPrimary,
+                                side: BorderSide(
+                                  color: event.isInterested
+                                      ? AppColors.primary.withValues(alpha: 0.45)
+                                      : AppColors.lightBorder,
+                                ),
+                                minimumSize: const Size(0, 34),
+                                padding: const EdgeInsets.symmetric(horizontal: 8),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                              icon: Icon(
+                                event.isInterested
+                                    ? Icons.check_circle_rounded
+                                    : Icons.star_outline_rounded,
+                                size: 14,
+                                color: event.isInterested
+                                    ? AppColors.primary
+                                    : AppColors.lightTextMuted,
+                              ),
+                              label: Text(
+                                event.isInterested
+                                    ? 'Going (${event.interestedCount})'
+                                    : 'Interested (${event.interestedCount})',
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              onPressed: () {
+                                if (currentUser == null || currentUser.isGuest) {
+                                  MainScaffold.promptGuestLogin(context, 'RSVP as interested');
+                                } else {
+                                  ref
+                                      .read(feedActionControllerProvider.notifier)
+                                      .toggleEventInterest(event.id, event.isInterested);
+                                }
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (canManageEvent || event.registrationLink != null) ...[
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            if (canManageEvent)
+                              Expanded(
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(8),
+                                  onTap: () => context.push(
+                                    '/events/${event.id}/registrations',
+                                    extra: event.title,
+                                  ),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 8),
+                                    decoration: BoxDecoration(
+                                      color: Colors.indigo.shade50,
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(color: Colors.indigo.shade100),
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        Icon(Icons.people_alt_outlined, size: 13, color: Colors.indigo.shade800),
+                                        const SizedBox(width: 5),
+                                        Text(
+                                          'Registrations (${event.registrationCount})',
+                                          style: TextStyle(
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: Colors.indigo.shade800,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            if (canManageEvent && event.registrationLink != null)
+                              const SizedBox(width: 6),
+                            if (event.registrationLink != null)
+                              InkWell(
+                                borderRadius: BorderRadius.circular(8),
+                                onTap: () async {
+                                  await Clipboard.setData(ClipboardData(text: event.registrationLink!));
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text('External link copied: ${event.registrationLink}'),
+                                      ),
+                                    );
+                                  }
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 8),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.lightSurfaceMuted,
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(color: AppColors.lightBorder),
+                                  ),
+                                  child: const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.link_rounded, size: 13, color: AppColors.primary),
+                                      SizedBox(width: 4),
+                                      Text(
+                                        'Link',
+                                        style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.primary),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
                       ],
                     ],

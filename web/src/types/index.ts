@@ -13,6 +13,12 @@ export interface Profile {
   updated_at?: string;
 }
 
+export interface ManagedSociety {
+  id: string;
+  name: string;
+  role: 'president' | 'admin' | 'moderator' | 'system_admin' | string;
+}
+
 export interface Society {
   id: string;
   name: string;
@@ -21,7 +27,7 @@ export interface Society {
   description: string;
   logo_url?: string | null;
   banner_url?: string | null;
-  status: 'active' | 'pending' | 'suspended' | 'rejected';
+  status: 'active' | 'inactive' | 'pending' | 'rejected';
   email?: string | null;
   website?: string | null;
   social_links?: Record<string, string>;
@@ -75,6 +81,22 @@ export interface Event {
   updated_at: string;
   society?: Society;
   is_interested?: boolean;
+  is_registered?: boolean;
+  registration_count?: number;
+}
+
+export interface EventRegistration {
+  id: string;
+  event_id: string;
+  user_id: string;
+  participation_type: 'individual' | 'team';
+  team_name?: string | null;
+  notes?: string | null;
+  status: 'registered' | 'cancelled';
+  created_at: string;
+  updated_at: string;
+  user?: Profile;
+  event?: Event;
 }
 
 export interface CustomQuestion {
@@ -106,7 +128,7 @@ export interface Application {
   hiring_id: string;
   user_id: string;
   position: string;
-  status: 'submitted' | 'reviewing' | 'shortlisted' | 'accepted' | 'rejected';
+  status: 'submitted' | 'under_review' | 'shortlisted' | 'accepted' | 'rejected';
   answers: Record<string, string>;
   resume_url?: string | null;
   feedback?: string | null;

@@ -7,6 +7,7 @@ import '../../features/societies/domain/models/office_bearer_model.dart';
 import '../../features/feed/domain/models/post_model.dart';
 import '../../features/feed/domain/models/comment_model.dart';
 import '../../features/feed/domain/models/event_model.dart';
+import '../../features/feed/domain/models/event_registration_model.dart';
 import '../../features/hiring/domain/models/hiring_model.dart';
 import '../../features/hiring/domain/models/application_model.dart';
 import '../../features/groups/domain/models/group_model.dart';
@@ -50,6 +51,7 @@ class LocalDataStore {
   final Set<String> _likedPostIds = {'post-1'};
   final List<EventModel> _events = [];
   final Set<String> _interestedEventIds = {'event-1'};
+  final List<EventRegistrationModel> _eventRegistrations = [];
 
   final List<HiringModel> _hirings = [];
   final Set<String> _savedHiringIds = {'hiring-1'};
@@ -858,8 +860,11 @@ class LocalDataStore {
   }
 
   List<EventModel> getEvents() {
+    final uid = _currentUser?.id;
     return _events.map((e) {
       final isInt = _interestedEventIds.contains(e.id);
+      final regs = _eventRegistrations.where((r) => r.eventId == e.id && r.isActive).toList();
+      final isReg = uid != null && regs.any((r) => r.userId == uid);
       return EventModel(
         id: e.id,
         societyId: e.societyId,
@@ -872,8 +877,62 @@ class LocalDataStore {
         societyLogo: e.societyLogo,
         interestedCount: e.interestedCount + (isInt ? 1 : 0),
         isInterested: isInt,
+        isRegistered: isReg,
+        registrationCount: regs.length,
       );
     }).toList();
+  }
+
+  EventRegistrationModel registerForEvent({
+    required String eventId,
+    required String participationType,
+    String? teamName,
+    String? notes,
+  }) {
+    final user = _currentUser ?? _users.first;
+    _eventRegistrations.removeWhere((r) => r.eventId == eventId && r.userId == user.id);
+    final now = DateTime.now();
+    final reg = EventRegistrationModel(
+      id: 'reg-${now.millisecondsSinceEpoch}',
+      eventId: eventId,
+      userId: user.id,
+      participationType: participationType,
+      teamName: participationType == 'team' ? teamName : null,
+      notes: notes,
+      status: 'registered',
+      createdAt: now,
+      updatedAt: now,
+      studentName: user.fullName ?? 'UET Student',
+      rollNumber: user.rollNumber ?? 'N/A',
+      email: user.email,
+      department: user.department ?? 'Engineering',
+      semester: user.semester ?? 1,
+    );
+    _eventRegistrations.insert(0, reg);
+    _interestedEventIds.add(eventId);
+    return reg;
+  }
+
+  void cancelEventRegistration(String eventId) {
+    final uid = _currentUser?.id;
+    if (uid == null) return;
+    _eventRegistrations.removeWhere((r) => r.eventId == eventId && r.userId == uid);
+  }
+
+  EventRegistrationModel? getMyEventRegistration(String eventId) {
+    final uid = _currentUser?.id;
+    if (uid == null) return null;
+    try {
+      return _eventRegistrations.firstWhere(
+        (r) => r.eventId == eventId && r.userId == uid && r.isActive,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  List<EventRegistrationModel> getEventRegistrations(String eventId) {
+    return _eventRegistrations.where((r) => r.eventId == eventId && r.isActive).toList();
   }
 
   void toggleEventInterest(String eventId) {

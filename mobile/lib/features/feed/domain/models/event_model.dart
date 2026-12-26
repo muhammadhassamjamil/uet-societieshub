@@ -13,6 +13,8 @@ class EventModel {
   final String? societyLogo;
   final int interestedCount;
   final bool isInterested;
+  final bool isRegistered;
+  final int registrationCount;
 
   const EventModel({
     required this.id,
@@ -29,14 +31,30 @@ class EventModel {
     this.societyLogo,
     this.interestedCount = 0,
     this.isInterested = false,
+    this.isRegistered = false,
+    this.registrationCount = 0,
   });
 
-  factory EventModel.fromJson(Map<String, dynamic> json, {String? currentUserId}) {
+  factory EventModel.fromJson(
+    Map<String, dynamic> json, {
+    String? currentUserId,
+    int? registrationCountOverride,
+    bool? isRegisteredOverride,
+  }) {
     final society = json['societies'] as Map<String, dynamic>? ?? {};
     final interests = (json['event_interests'] as List<dynamic>?) ?? [];
+    final registrations = (json['event_registrations'] as List<dynamic>?) ?? [];
 
     final isInterested = currentUserId != null &&
         interests.any((i) => i['user_id'] == currentUserId);
+
+    final isRegistered = isRegisteredOverride ??
+        (currentUserId != null &&
+            registrations.any(
+              (r) =>
+                  r['user_id'] == currentUserId &&
+                  (r['status'] == null || r['status'] == 'registered'),
+            ));
 
     return EventModel(
       id: json['id'] as String,
@@ -53,6 +71,9 @@ class EventModel {
       societyLogo: society['logo_url'] as String?,
       interestedCount: interests.length,
       isInterested: isInterested,
+      isRegistered: isRegistered,
+      registrationCount: registrationCountOverride ??
+          registrations.where((r) => r['status'] == null || r['status'] == 'registered').length,
     );
   }
 
@@ -67,6 +88,8 @@ class EventModel {
     bool? isPublic,
     int? interestedCount,
     bool? isInterested,
+    bool? isRegistered,
+    int? registrationCount,
   }) {
     return EventModel(
       id: id,
@@ -83,6 +106,8 @@ class EventModel {
       societyLogo: societyLogo,
       interestedCount: interestedCount ?? this.interestedCount,
       isInterested: isInterested ?? this.isInterested,
+      isRegistered: isRegistered ?? this.isRegistered,
+      registrationCount: registrationCount ?? this.registrationCount,
     );
   }
 }

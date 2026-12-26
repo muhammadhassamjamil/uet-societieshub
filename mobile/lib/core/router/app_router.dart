@@ -25,6 +25,7 @@ import '../../features/profile/presentation/screens/profile_edit_screen.dart';
 import '../../features/feed/domain/models/post_model.dart';
 import '../../features/feed/presentation/screens/create_edit_post_screen.dart';
 import '../../features/feed/presentation/screens/create_event_screen.dart';
+import '../../features/feed/presentation/screens/event_registrations_screen.dart';
 import '../../features/groups/presentation/screens/groups_list_screen.dart';
 import '../../features/groups/presentation/screens/create_group_screen.dart';
 import '../../features/groups/presentation/screens/group_chat_screen.dart';
@@ -173,6 +174,15 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/events/create',
         parentNavigatorKey: _rootNavigatorKey,
         builder: (context, state) => const CreateEventScreen(),
+      ),
+      GoRoute(
+        path: '/events/:id/registrations',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) {
+          final id = state.pathParameters['id']!;
+          final title = state.extra as String? ?? 'Event Registrations';
+          return EventRegistrationsScreen(eventId: id, eventTitle: title);
+        },
       ),
 
       // Hiring Application & Review Routes

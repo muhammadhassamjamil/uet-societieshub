@@ -353,15 +353,15 @@ class HomeScreen extends ConsumerWidget {
                     ),
                   ),
                   SizedBox(
-                    height: 304,
+                    height: 336,
                     child: eventsAsync.when(
                       loading: () => ListView(
                         scrollDirection: Axis.horizontal,
                         padding: const EdgeInsets.symmetric(horizontal: 16),
                         children: const [
-                          SkeletonBox(width: 292, height: 286, borderRadius: 18),
+                          SkeletonBox(width: 292, height: 318, borderRadius: 18),
                           SizedBox(width: 14),
-                          SkeletonBox(width: 292, height: 286, borderRadius: 18),
+                          SkeletonBox(width: 292, height: 318, borderRadius: 18),
                         ],
                       ),
                       error: (err, _) => Padding(

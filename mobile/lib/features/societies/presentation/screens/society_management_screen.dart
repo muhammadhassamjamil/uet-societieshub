@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_text_field.dart';
 import '../../../../core/widgets/pull_to_refresh_wrapper.dart';
-import '../../../../core/widgets/skeleton_loader.dart';
 import '../../../../core/widgets/error_state_view.dart';
+import '../../../feed/presentation/controllers/feed_controller.dart';
 import '../controllers/society_controller.dart';
 import '../../domain/models/society_model.dart';
 import '../../domain/models/office_bearer_model.dart';
@@ -50,7 +51,7 @@ class _SocietyManagementScreenState extends ConsumerState<SocietyManagementScree
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    _tabController = TabController(length: 3, vsync: this);
     _nameController = TextEditingController();
     _descController = TextEditingController();
     _emailController = TextEditingController();
@@ -272,8 +273,9 @@ class _SocietyManagementScreenState extends ConsumerState<SocietyManagementScree
           labelColor: AppColors.primary,
           indicatorColor: AppColors.primary,
           tabs: const [
-            Tab(icon: Icon(Icons.edit_note_rounded), text: 'Edit Profile'),
-            Tab(icon: Icon(Icons.shield_outlined), text: 'Office Bearers'),
+            Tab(icon: Icon(Icons.edit_note_rounded), text: 'Profile'),
+            Tab(icon: Icon(Icons.shield_outlined), text: 'Executives'),
+            Tab(icon: Icon(Icons.event_note_rounded), text: 'Events'),
           ],
         ),
       ),
@@ -461,6 +463,77 @@ class _SocietyManagementScreenState extends ConsumerState<SocietyManagementScree
                         ),
                       );
                     }).toList(),
+                  ],
+                ),
+              );
+            },
+          ),
+
+          // TAB 3: SOCIETY EVENTS & REGISTRATIONS
+          ref.watch(eventsListProvider).when(
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (err, _) => ErrorStateView(message: err.toString()),
+            data: (allEvents) {
+              final societyEvents = allEvents
+                  .where((e) => e.societyId == widget.societyId)
+                  .toList();
+
+              return PullToRefreshWrapper(
+                onRefresh: () async {
+                  ref.invalidate(eventsListProvider);
+                },
+                child: ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    AppButton(
+                      text: 'Schedule New Event',
+                      icon: Icons.event_available_rounded,
+                      onPressed: () => context.push('/events/create'),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Hosted Events (${societyEvents.length})',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 12),
+                    if (societyEvents.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 32),
+                        child: Center(
+                          child: Text(
+                            'No events created for this society yet.',
+                            style: TextStyle(color: AppColors.lightTextMuted),
+                          ),
+                        ),
+                      )
+                    else
+                      ...societyEvents.map((ev) {
+                        return Card(
+                          margin: const EdgeInsets.only(bottom: 12),
+                          child: ListTile(
+                            leading: Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: AppColors.primaryContainer,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: const Icon(Icons.event_rounded, color: AppColors.primary),
+                            ),
+                            title: Text(ev.title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                            subtitle: Text(
+                              '${DateFormat('MMM d, y • h:mm a').format(ev.startTime)}\n${ev.registrationCount} registered • ${ev.interestedCount} going',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            isThreeLine: true,
+                            trailing: const Icon(Icons.chevron_right_rounded),
+                            onTap: () => context.push(
+                              '/events/${ev.id}/registrations',
+                              extra: ev.title,
+                            ),
+                          ),
+                        );
+                      }),
                   ],
                 ),
               );

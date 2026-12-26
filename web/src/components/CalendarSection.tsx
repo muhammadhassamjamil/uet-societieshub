@@ -7,17 +7,22 @@ import {
   PlusCircle,
   CheckCircle,
   History,
+  Users,
+  ExternalLink,
 } from 'lucide-react';
 import { supabase, isNetworkFetchError, emitBackendOffline } from '../lib/supabase';
-import { FALLBACK_EVENTS, FALLBACK_SOCIETIES } from '../lib/fallbackData';
-import { Event, Profile } from '../types';
+import { FALLBACK_EVENTS } from '../lib/fallbackData';
+import { Event, Profile, ManagedSociety } from '../types';
 import { useToast } from './Toast';
 import { formatPKTDate, formatPKTTime } from '../utils/date';
 import { ErrorState } from './common/ErrorState';
 import { Modal } from './common/Modal';
+import { EventRegistrationsModal } from './EventRegistrationsModal';
 
 interface CalendarSectionProps {
   currentUser: Profile | null;
+  managedSocieties?: ManagedSociety[];
+  eventsRefreshKey?: number;
   onRequireAuth: () => void;
   onRegisterEvent: (event: Event) => void;
   cachedEvents?: Event[];
@@ -26,6 +31,8 @@ interface CalendarSectionProps {
 
 export const CalendarSection: React.FC<CalendarSectionProps> = ({
   currentUser,
+  managedSocieties = [],
+  eventsRefreshKey = 0,
   onRequireAuth,
   onRegisterEvent,
   cachedEvents = [],
@@ -36,6 +43,9 @@ export const CalendarSection: React.FC<CalendarSectionProps> = ({
   const [loading, setLoading] = useState(cachedEvents.length === 0);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [interestedSet, setInterestedSet] = useState<Set<string>>(new Set());
+  const [registeredSet, setRegisteredSet] = useState<Set<string>>(new Set());
+  const [regCountsMap, setRegCountsMap] = useState<Record<string, number>>({});
+  const [activeRegistrationsEvent, setActiveRegistrationsEvent] = useState<Event | null>(null);
 
   const [timeFilter, setTimeFilter] = useState<'upcoming' | 'past'>('upcoming');
   const [filterType, setFilterType] = useState('all');
@@ -45,10 +55,22 @@ export const CalendarSection: React.FC<CalendarSectionProps> = ({
   const [venue, setVenue] = useState('');
   const [description, setDescription] = useState('');
   const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
   const [regLink, setRegLink] = useState('');
+  const [isPublic, setIsPublic] = useState(true);
   const [selectedSocietyId, setSelectedSocietyId] = useState('');
-  const [societiesList, setSocietiesList] = useState<{ id: string; name: string }[]>([]);
   const [submittingEvent, setSubmittingEvent] = useState(false);
+
+  const canScheduleEvents = managedSocieties.length > 0;
+  const canManageEvent = (evt: Event) =>
+    Boolean(currentUser?.is_system_admin) ||
+    managedSocieties.some((s) => s.id === evt.society_id);
+
+  useEffect(() => {
+    if (managedSocieties.length > 0 && !managedSocieties.some((s) => s.id === selectedSocietyId)) {
+      setSelectedSocietyId(managedSocieties[0].id);
+    }
+  }, [managedSocieties, selectedSocietyId]);
 
   const fetchEvents = useCallback(async () => {
     setFetchError(null);
@@ -71,20 +93,37 @@ export const CalendarSection: React.FC<CalendarSectionProps> = ({
           .select('event_id')
           .eq('user_id', currentUser.id);
         setInterestedSet(new Set<string>((intData || []).map((i) => i.event_id)));
+
+        const { data: regData, error: regErr } = await supabase
+          .from('event_registrations')
+          .select('event_id')
+          .eq('user_id', currentUser.id)
+          .eq('status', 'registered');
+        if (!regErr) {
+          setRegisteredSet(new Set<string>((regData || []).map((r: any) => r.event_id)));
+        }
+      } else {
+        setInterestedSet(new Set());
+        setRegisteredSet(new Set());
       }
 
-      const { data: socData } = await supabase
-        .from('societies')
-        .select('id, name')
-        .eq('status', 'active');
-      setSocietiesList(socData || []);
-      if (socData && socData.length > 0) setSelectedSocietyId(socData[0].id);
+      if (processed.length > 0) {
+        const { data: countRows, error: countErr } = await supabase.rpc(
+          'get_event_registration_counts',
+          { p_event_ids: processed.map((e: any) => e.id) }
+        );
+        if (!countErr && Array.isArray(countRows)) {
+          const map: Record<string, number> = {};
+          countRows.forEach((row: any) => {
+            map[row.event_id] = Number(row.registration_count) || 0;
+          });
+          setRegCountsMap(map);
+        }
+      }
     } catch (err: any) {
       if (isNetworkFetchError(err)) {
         emitBackendOffline(true);
         setEvents(FALLBACK_EVENTS);
-        setSocietiesList(FALLBACK_SOCIETIES.map((s) => ({ id: s.id, name: s.name })));
-        setSelectedSocietyId(FALLBACK_SOCIETIES[0].id);
         if (onCacheEvents) onCacheEvents(FALLBACK_EVENTS);
       } else {
         console.error('Error fetching calendar events:', err);
@@ -97,7 +136,7 @@ export const CalendarSection: React.FC<CalendarSectionProps> = ({
 
   useEffect(() => {
     void fetchEvents();
-  }, [fetchEvents]);
+  }, [fetchEvents, eventsRefreshKey]);
 
   const handleToggleRSVP = async (event: Event) => {
     if (!currentUser) {
@@ -118,19 +157,25 @@ export const CalendarSection: React.FC<CalendarSectionProps> = ({
 
     try {
       if (isInterested) {
-        await supabase
+        const { error } = await supabase
           .from('event_interests')
           .delete()
           .eq('event_id', event.id)
           .eq('user_id', currentUser.id);
+        if (error) throw error;
       } else {
-        await supabase
+        const { error } = await supabase
           .from('event_interests')
-          .insert({ event_id: event.id, user_id: currentUser.id, status: 'going' });
+          .upsert(
+            { event_id: event.id, user_id: currentUser.id, status: 'going' },
+            { onConflict: 'event_id,user_id' }
+          );
+        if (error) throw error;
       }
-    } catch (err) {
+    } catch (err: any) {
       if (!isNetworkFetchError(err)) {
         console.error('RSVP error:', err);
+        showToast(err?.message || 'Could not update RSVP status.', 'error');
         void fetchEvents();
       }
     }
@@ -158,11 +203,22 @@ export const CalendarSection: React.FC<CalendarSectionProps> = ({
       onRequireAuth();
       return;
     }
+    if (!managedSocieties.some((s) => s.id === selectedSocietyId)) {
+      showToast('Only society presidents, admins, or system admins can schedule events.', 'error');
+      return;
+    }
+
+    const startObj = new Date(startDate);
+    const endObj = endDate ? new Date(endDate) : new Date(startObj.getTime() + 4 * 3600 * 1000);
+    if (endObj.getTime() < startObj.getTime()) {
+      showToast('End time cannot be earlier than start time.', 'error');
+      return;
+    }
 
     setSubmittingEvent(true);
     try {
-      const startIso = new Date(startDate).toISOString();
-      const endIso = new Date(new Date(startDate).getTime() + 4 * 3600 * 1000).toISOString();
+      const startIso = startObj.toISOString();
+      const endIso = endObj.toISOString();
 
       const { data, error } = await supabase
         .from('events')
@@ -174,7 +230,7 @@ export const CalendarSection: React.FC<CalendarSectionProps> = ({
           start_time: startIso,
           end_time: endIso,
           registration_link: regLink.trim() || null,
-          is_public: true,
+          is_public: isPublic,
         })
         .select(`*, society:societies(*)`)
         .single();
@@ -186,7 +242,9 @@ export const CalendarSection: React.FC<CalendarSectionProps> = ({
       setVenue('');
       setDescription('');
       setStartDate('');
+      setEndDate('');
       setRegLink('');
+      setIsPublic(true);
       showToast('Event successfully added to campus calendar!', 'success');
     } catch (err: any) {
       console.error('Create event error:', err);
@@ -233,7 +291,7 @@ export const CalendarSection: React.FC<CalendarSectionProps> = ({
           </p>
         </div>
 
-        {currentUser && (
+        {canScheduleEvents && (
           <button
             type="button"
             onClick={() => setCreateModalOpen(true)}
@@ -322,6 +380,9 @@ export const CalendarSection: React.FC<CalendarSectionProps> = ({
         <div className="space-y-4">
           {filteredEvents.map((evt) => {
             const isRSVPed = interestedSet.has(evt.id);
+            const isRegistered = registeredSet.has(evt.id);
+            const regCount = regCountsMap[evt.id] || 0;
+            const isManager = canManageEvent(evt);
             const dateStr = formatPKTDate(evt.start_time);
             const timeStr = formatPKTTime(evt.start_time);
             const rawDate = new Date(evt.start_time);
@@ -367,7 +428,19 @@ export const CalendarSection: React.FC<CalendarSectionProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0 w-full md:w-auto justify-end pt-3 md:pt-0 border-t md:border-t-0 border-slate-100">
+                <div className="flex items-center gap-2 shrink-0 w-full md:w-auto justify-end flex-wrap pt-3 md:pt-0 border-t md:border-t-0 border-slate-100">
+                  {isManager && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveRegistrationsEvent(evt)}
+                      className="px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-xs font-semibold text-indigo-800 flex items-center gap-1.5 transition cursor-pointer"
+                      title="View student registrations"
+                    >
+                      <Users className="w-3.5 h-3.5" />
+                      <span>Registrations ({regCount})</span>
+                    </button>
+                  )}
+
                   <a
                     href={getGoogleCalendarUrl(evt)}
                     target="_blank"
@@ -379,13 +452,30 @@ export const CalendarSection: React.FC<CalendarSectionProps> = ({
                     <CalendarIcon className="w-4 h-4" />
                   </a>
 
+                  {evt.registration_link && (
+                    <a
+                      href={evt.registration_link}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-2.5 rounded-xl bg-slate-50 hover:bg-emerald-50 border border-slate-200 text-slate-600 hover:text-teal-700 transition cursor-pointer"
+                      title="Open external registration link"
+                      aria-label="Open external registration link"
+                    >
+                      <ExternalLink className="w-4 h-4" />
+                    </a>
+                  )}
+
                   <button
                     type="button"
                     onClick={() => onRegisterEvent(evt)}
-                    className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 flex items-center gap-1.5 transition cursor-pointer"
+                    className={`px-3.5 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
+                      isRegistered
+                        ? 'bg-emerald-50 border-emerald-300 text-teal-800'
+                        : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700'
+                    }`}
                   >
                     <Ticket className="w-3.5 h-3.5 text-teal-700" />
-                    <span>Register</span>
+                    <span>{isRegistered ? 'Registered' : 'Register'}</span>
                   </button>
 
                   <button
@@ -434,7 +524,7 @@ export const CalendarSection: React.FC<CalendarSectionProps> = ({
               onChange={(e) => setSelectedSocietyId(e.target.value)}
               className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-slate-900 focus:outline-none focus:border-teal-600 cursor-pointer"
             >
-              {societiesList.map((soc) => (
+              {managedSocieties.map((soc) => (
                 <option key={soc.id} value={soc.id}>
                   {soc.name}
                 </option>
@@ -457,18 +547,32 @@ export const CalendarSection: React.FC<CalendarSectionProps> = ({
             />
           </div>
 
-          <div>
-            <label htmlFor="create-event-datetime" className="text-slate-700 font-semibold block mb-1">
-              Date &amp; Time (Asia/Karachi)
-            </label>
-            <input
-              id="create-event-datetime"
-              type="datetime-local"
-              required
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-slate-900 focus:outline-none focus:border-teal-600"
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="create-event-datetime" className="text-slate-700 font-semibold block mb-1">
+                Start Date &amp; Time
+              </label>
+              <input
+                id="create-event-datetime"
+                type="datetime-local"
+                required
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-slate-900 focus:outline-none focus:border-teal-600"
+              />
+            </div>
+            <div>
+              <label htmlFor="create-event-end-datetime" className="text-slate-700 font-semibold block mb-1">
+                End Date &amp; Time (Optional)
+              </label>
+              <input
+                id="create-event-end-datetime"
+                type="datetime-local"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-slate-900 focus:outline-none focus:border-teal-600"
+              />
+            </div>
           </div>
 
           <div>
@@ -501,6 +605,35 @@ export const CalendarSection: React.FC<CalendarSectionProps> = ({
             />
           </div>
 
+          <div>
+            <label htmlFor="create-event-reglink" className="text-slate-700 font-semibold block mb-1">
+              External Registration Link (Optional)
+            </label>
+            <input
+              id="create-event-reglink"
+              type="url"
+              placeholder="https://forms.gle/..."
+              value={regLink}
+              onChange={(e) => setRegLink(e.target.value)}
+              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-slate-900 focus:outline-none focus:border-teal-600 font-mono"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="create-event-visibility" className="text-slate-700 font-semibold block mb-1">
+              Event Visibility
+            </label>
+            <select
+              id="create-event-visibility"
+              value={isPublic ? 'public' : 'members'}
+              onChange={(e) => setIsPublic(e.target.value === 'public')}
+              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-slate-900 focus:outline-none focus:border-teal-600 cursor-pointer"
+            >
+              <option value="public">Public (Open to all students &amp; guests)</option>
+              <option value="members">Members Only (Society members &amp; execs)</option>
+            </select>
+          </div>
+
           <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
             <button
               type="button"
@@ -519,6 +652,12 @@ export const CalendarSection: React.FC<CalendarSectionProps> = ({
           </div>
         </form>
       </Modal>
+
+      <EventRegistrationsModal
+        isOpen={!!activeRegistrationsEvent}
+        onClose={() => setActiveRegistrationsEvent(null)}
+        event={activeRegistrationsEvent}
+      />
     </div>
   );
 };

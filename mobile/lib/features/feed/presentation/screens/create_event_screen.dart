@@ -427,7 +427,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                   text: 'Publish Event',
                   icon: Icons.event_available_rounded,
                   isLoading: actionState.isLoading,
-                  onPressed: _handleSubmit,
+                  onPressed: (societiesAsync.value?.isNotEmpty ?? false) ? _handleSubmit : null,
                 ),
                 const SizedBox(height: 24),
               ],

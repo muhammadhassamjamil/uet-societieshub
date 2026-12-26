@@ -1,6 +1,6 @@
 import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { supabase, BACKEND_STATUS_EVENT } from './lib/supabase';
-import { Profile, Hiring, Event, Post, Society, Group } from './types';
+import { Profile, ManagedSociety, Hiring, Event, Post, Society, Group } from './types';
 import { Navbar, NavTab } from './components/Navbar';
 import { AuthModal } from './components/AuthModal';
 import { ProfileModal } from './components/ProfileModal';
@@ -58,6 +58,8 @@ function AppContent() {
   const [downloadApkOpen, setDownloadApkOpen] = useState(false);
   const [selectedHiringForApply, setSelectedHiringForApply] = useState<Hiring | null>(null);
   const [selectedEventForRegister, setSelectedEventForRegister] = useState<Event | null>(null);
+  const [managedSocieties, setManagedSocieties] = useState<ManagedSociety[]>([]);
+  const [eventsRefreshKey, setEventsRefreshKey] = useState(0);
 
   // In-memory cache for seamless, instant tab switching
   const [cachedPosts, setCachedPosts] = useState<Post[]>([]);
@@ -168,7 +170,74 @@ function AppContent() {
       // Ignore network signout failure
     }
     setCurrentUser(null);
+    setManagedSocieties([]);
     showToast('Signed out of student session.', 'info');
+  };
+
+  // Load societies managed by the signed-in user (strict RBAC for UI gating)
+  useEffect(() => {
+    if (!currentUser) {
+      setManagedSocieties([]);
+      return;
+    }
+
+    let cancelled = false;
+    const loadManaged = async () => {
+      try {
+        if (currentUser.is_system_admin) {
+          const { data } = await supabase
+            .from('societies')
+            .select('id, name')
+            .eq('status', 'active')
+            .order('name', { ascending: true });
+          if (!cancelled) {
+            setManagedSocieties(
+              (data || []).map((s: any) => ({
+                id: s.id,
+                name: s.name,
+                role: 'system_admin',
+              }))
+            );
+          }
+          return;
+        }
+
+        const { data, error } = await supabase
+          .from('society_admins')
+          .select('society_id, role, societies(id, name)')
+          .eq('user_id', currentUser.id);
+
+        if (error) throw error;
+        if (!cancelled) {
+          setManagedSocieties(
+            (data || []).map((row: any) => {
+              const soc = row.societies || {};
+              return {
+                id: soc.id || row.society_id,
+                name: soc.name || 'Society',
+                role: row.role || 'admin',
+              };
+            })
+          );
+        }
+      } catch (err) {
+        console.warn('Could not load managed societies:', err);
+        if (!cancelled) setManagedSocieties([]);
+      }
+    };
+
+    void loadManaged();
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser]);
+
+  const handleOpenEventRegister = (evt: Event) => {
+    if (!currentUser) {
+      handleOpenAuth('signin');
+      return;
+    }
+    setSelectedEventForRegister(evt);
   };
 
   const handleApplyHiring = (hiring: Hiring) => {
@@ -217,10 +286,12 @@ function AppContent() {
           {activeTab === 'feed' && (
             <FeedSection
               currentUser={currentUser}
+              managedSocieties={managedSocieties}
+              eventsRefreshKey={eventsRefreshKey}
               onRequireAuth={() => handleOpenAuth('signin')}
               onNavigateToCalendar={() => handleTabChange('calendar')}
               onNavigateToSocieties={() => handleTabChange('societies')}
-              onRegisterEvent={(evt) => setSelectedEventForRegister(evt)}
+              onRegisterEvent={handleOpenEventRegister}
               cachedPosts={cachedPosts}
               cachedEvents={cachedEvents}
               onCacheData={(posts, events) => {
@@ -254,8 +325,10 @@ function AppContent() {
           {activeTab === 'calendar' && (
             <CalendarSection
               currentUser={currentUser}
+              managedSocieties={managedSocieties}
+              eventsRefreshKey={eventsRefreshKey}
               onRequireAuth={() => handleOpenAuth('signin')}
-              onRegisterEvent={(evt) => setSelectedEventForRegister(evt)}
+              onRegisterEvent={handleOpenEventRegister}
               cachedEvents={cachedEvents}
               onCacheEvents={(events) => setCachedEvents(events)}
             />
@@ -340,6 +413,7 @@ function AppContent() {
           setSelectedEventForRegister(null);
           handleOpenAuth('signin');
         }}
+        onRegisteredSuccess={() => setEventsRefreshKey((k) => k + 1)}
       />
     </div>
   );
