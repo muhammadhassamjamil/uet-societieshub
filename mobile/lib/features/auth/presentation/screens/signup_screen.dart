@@ -70,19 +70,11 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
     setState(() {
       _scannedCardData = cardData;
       _rollNumberController.text = cardData.rollNumber;
-      if (cardData.fullName != null && cardData.fullName!.isNotEmpty) {
-        _fullNameController.text = cardData.fullName!;
-      }
-      if (_departments.contains(cardData.department)) {
-        _selectedDepartment = cardData.department;
-      }
-      _semesterController.text = cardData.semester.toString();
-      _emailController.text = cardData.email;
     });
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Card scanned! Details auto-filled for ${cardData.rollNumber}'),
+        content: Text('Roll number auto-filled: ${cardData.rollNumber}. Please complete the remaining fields.'),
         backgroundColor: AppColors.success,
         duration: const Duration(seconds: 3),
       ),
@@ -298,7 +290,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                                 ),
                                 SizedBox(height: 2),
                                 Text(
-                                  'Auto-fills Roll No, Department, Semester & Email',
+                                  'Auto-fills your Roll Number from the card barcode',
                                   style: TextStyle(color: Colors.white70, fontSize: 12),
                                 ),
                               ],
@@ -353,7 +345,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Card Verified: ${_scannedCardData!.rollNumber}',
+                                'Roll Number Scanned: ${_scannedCardData!.rollNumber}',
                                 style: const TextStyle(
                                   color: AppColors.success,
                                   fontWeight: FontWeight.bold,
@@ -361,7 +353,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                                 ),
                               ),
                               Text(
-                                '${_scannedCardData!.department} • Semester ${_scannedCardData!.semester} • ${_scannedCardData!.email}',
+                                'Please enter your name, department, semester & email below.',
                                 style: TextStyle(
                                   color: isDark ? Colors.white70 : Colors.black87,
                                   fontSize: 11,

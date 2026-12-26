@@ -288,20 +288,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
-  const handleScannedCard = (data: {
-    rollNumber: string;
-    department: string;
-    semester: number;
-    email: string;
-    fullName?: string;
-  }) => {
+  const handleScannedCard = (data: { rollNumber: string }) => {
     setRollNumber(data.rollNumber);
-    setDepartment(data.department);
-    setSemester(data.semester);
-    setEmail(data.email);
-    if (data.fullName) setFullName(data.fullName);
     setMode('signup');
-    showToast(`Autofilled student card data for ${data.rollNumber}!`, 'success');
+    showToast(`Roll number auto-filled: ${data.rollNumber}. Please complete the remaining fields.`, 'success');
   };
 
   return (

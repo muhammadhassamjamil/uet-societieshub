@@ -45,6 +45,17 @@ class _StudentCardScannerSheetState extends State<StudentCardScannerSheet>
       detectionSpeed: DetectionSpeed.normal,
       facing: CameraFacing.back,
       torchEnabled: false,
+      formats: const [
+        BarcodeFormat.code128,
+        BarcodeFormat.code39,
+        BarcodeFormat.code93,
+        BarcodeFormat.ean13,
+        BarcodeFormat.ean8,
+        BarcodeFormat.codabar,
+        BarcodeFormat.itf,
+        BarcodeFormat.upcA,
+        BarcodeFormat.upcE,
+      ],
     );
 
     _animController = AnimationController(
@@ -138,7 +149,7 @@ class _StudentCardScannerSheetState extends State<StudentCardScannerSheet>
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'Point camera at the card barcode or QR',
+                          'Point camera at the barcode (not QR) for Roll No',
                           style: theme.textTheme.bodySmall?.copyWith(fontSize: 12),
                         ),
                       ],
@@ -204,11 +215,14 @@ class _StudentCardScannerSheetState extends State<StudentCardScannerSheet>
                       },
                       onDetect: (capture) {
                         for (final barcode in capture.barcodes) {
-                          final val = barcode.rawValue;
-                          if (val != null && val.isNotEmpty) {
-                            _processScannedString(val);
-                            break;
+                          final val = barcode.rawValue?.trim();
+                          if (val == null || val.isEmpty) continue;
+                          // Ignore QR links; only read plain roll-number barcode text
+                          if (val.startsWith('http://') || val.startsWith('https://')) {
+                            continue;
                           }
+                          _processScannedString(val);
+                          if (_hasDetected) break;
                         }
                       },
                     ),
